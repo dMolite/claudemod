@@ -122,6 +122,9 @@ typedef struct hull_s
 
 #define PLAYER_DUCKING_MULTIPLIER 0.333
 
+#define PLAYER_SPRINT_MULTIPLIER 1.4	// sprinting compared to normal running
+#define PLAYER_SPRINT_STEP_SPEED 370	// from here on the steps follow each other faster
+
 // double to float warning
 #pragma warning(disable : 4244)
 // up / down
@@ -621,6 +624,11 @@ void PM_UpdateStepSound( void )
 		
 		pmove->flTimeStepSound += flduck; // slower step time if ducking
 
+		if ( step != STEP_WADE && !flduck && speed > PLAYER_SPRINT_STEP_SPEED )
+		{
+			pmove->flTimeStepSound -= 60;
+		}
+
 		// play the sound
 		// 35% volume if ducking
 		if ( pmove->flags & FL_DUCKING )
@@ -1026,6 +1034,28 @@ void PM_Accelerate (vec3_t wishdir, float wishspeed, float accel)
 
 /*
 =====================
+PM_IsSprinting
+
+Only called on ground, out of deep water and off ladders.
+=====================
+*/
+qboolean PM_IsSprinting( void )
+{
+	if ( !( pmove->cmd.buttons & IN_RUN ) || ( pmove->cmd.buttons & IN_USE ) )
+		return false;
+
+	if ( pmove->bInDuck || ( pmove->flags & FL_DUCKING ) )
+		return false;
+
+	// Only forward or diagonally forward
+	if ( pmove->cmd.forwardmove <= 0 || fabs( pmove->cmd.sidemove ) > pmove->cmd.forwardmove )
+		return false;
+
+	return atoi( pmove->PM_Info_ValueForKey( pmove->physinfo, PHYSKEY_SPRINT ) ) == 1 ? true : false;
+}
+
+/*
+=====================
 PM_WalkMove
 
 Only used by players.  Moves along the ground when player is a MOVETYPE_WALK.
@@ -1047,12 +1077,21 @@ void PM_WalkMove ()
 	vec3_t original, originalvel;
 	vec3_t down, downvel;
 	float downdist, updist;
+	float maxspeed;
 
 	pmtrace_t trace;
 	
 	// Copy movement amounts
 	fmove = pmove->cmd.forwardmove;
 	smove = pmove->cmd.sidemove;
+	maxspeed = pmove->maxspeed;
+
+	if ( PM_IsSprinting() )
+	{
+		fmove *= PLAYER_SPRINT_MULTIPLIER;
+		smove *= PLAYER_SPRINT_MULTIPLIER;
+		maxspeed *= PLAYER_SPRINT_MULTIPLIER;
+	}
 	
 	// Zero out z components of movement vectors
 	pmove->forward[2] = 0;
@@ -1072,10 +1111,10 @@ void PM_WalkMove ()
 //
 // Clamp to server defined max speed
 //
-	if (wishspeed > pmove->maxspeed)
+	if (wishspeed > maxspeed)
 	{
-		VectorScale (wishvel, pmove->maxspeed/wishspeed, wishvel);
-		wishspeed = pmove->maxspeed;
+		VectorScale (wishvel, maxspeed/wishspeed, wishvel);
+		wishspeed = maxspeed;
 	}
 
 	// Set pmove velocity

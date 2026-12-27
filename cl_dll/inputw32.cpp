@@ -54,6 +54,7 @@ extern cvar_t *cl_sidespeed;
 extern cvar_t *cl_forwardspeed;
 extern cvar_t *cl_pitchspeed;
 extern cvar_t *cl_movespeedkey;
+extern int CL_SpeedKeySprints( void );
 
 
 static bool m_bMouseThread = false;
@@ -948,7 +949,7 @@ void IN_JoyMove ( float frametime, usercmd_t *cmd )
 		return;
 	}
 
-	if (in_speed.state & 1)
+	if ((in_speed.state & 1) && !CL_SpeedKeySprints())
 		speed = cl_movespeedkey->value;
 	else
 		speed = 1;

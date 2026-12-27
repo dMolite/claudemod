@@ -21,6 +21,7 @@ extern "C"
 #include <string.h>
 #include <ctype.h>
 #include "Exports.h"
+#include "pm_shared.h"
 
 #include "vgui_TeamFortressViewport.h"
 
@@ -596,6 +597,20 @@ float CL_KeyState (kbutton_t *key)
 
 /*
 ================
+CL_SpeedKeySprints
+
+The server decides whether the speed key sprints or walks as in the original game
+================
+*/
+int CL_SpeedKeySprints( void )
+{
+	const char *pszValue = gEngfuncs.PhysInfo_ValueForKey( PHYSKEY_SPRINT );
+
+	return pszValue && pszValue[ 0 ] == '1';
+}
+
+/*
+================
 CL_AdjustAngles
 
 Moves the local angle positions
@@ -696,7 +711,7 @@ void CL_DLLEXPORT CL_CreateMove ( float frametime, struct usercmd_s *cmd, int ac
 		}	
 
 		// adjust for speed key
-		if ( in_speed.state & 1 )
+		if ( ( in_speed.state & 1 ) && !CL_SpeedKeySprints() )
 		{
 			cmd->forwardmove *= cl_movespeedkey->value;
 			cmd->sidemove *= cl_movespeedkey->value;
@@ -858,6 +873,11 @@ int CL_ButtonBits( int bResetState )
 	if (in_alt1.state & 3)
 	{
 		bits |= IN_ALT1;
+	}
+
+	if ( ( in_speed.state & 1 ) && CL_SpeedKeySprints() )
+	{
+		bits |= IN_RUN;
 	}
 
 	if ( in_score.state & 3 )

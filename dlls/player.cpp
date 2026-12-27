@@ -1395,7 +1395,7 @@ void CBasePlayer::PlayerDeathThink(void)
 	pev->effects |= EF_NOINTERP;
 	pev->framerate = 0.0;
 
-	BOOL fAnyButtonDown = (pev->button & ~IN_SCORE );
+	BOOL fAnyButtonDown = (pev->button & ~( IN_SCORE | IN_RUN ) );
 	
 	// wait for all buttons released
 	if (pev->deadflag == DEAD_DEAD)
@@ -1950,8 +1950,20 @@ void CBasePlayer::UpdateStatusBar()
 #define	CLIMB_PUNCH_X			-7  // how far to 'punch' client X axis when climbing
 #define CLIMB_PUNCH_Z			7	// how far to 'punch' client Z axis when climbing
 
+// Tell pm_shared (server and client) whether a kind of movement is allowed.
+static void SetMoveAbility( edict_t *pPlayer, const char *pszKey, const cvar_t &cvar )
+{
+	const char *pszValue = cvar.value != 0 ? "1" : "0";
+
+	if ( strcmp( g_engfuncs.pfnGetPhysicsKeyValue( pPlayer, pszKey ), pszValue ) )
+		g_engfuncs.pfnSetPhysicsKeyValue( pPlayer, pszKey, pszValue );
+}
+
 void CBasePlayer::PreThink(void)
 {
+	// Checked every frame, so it also holds after loading and changelevels
+	SetMoveAbility( edict(), PHYSKEY_SPRINT, mod_sprint );
+
 	int buttonsChanged = (m_afButtonLast ^ pev->button);	// These buttons have changed this frame
 	
 	// Debounced button codes for pressed/released
