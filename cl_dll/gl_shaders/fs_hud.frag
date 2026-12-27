@@ -8,7 +8,7 @@ uniform int u_Shape;	// see the SHAPE_ values in hud_modern.cpp
 uniform vec4 u_Rect;
 uniform vec4 u_Color;
 uniform float u_Radius;
-uniform vec2 u_Arc;		// direction (0 = up, clockwise) and half width in radians, or see hit mark
+uniform vec2 u_Arc;		// direction (0 = up, clockwise) and half width in radians, or see hit mark and train
 uniform float u_Soft;	// width of the edge in pixels
 
 in vec2 v_Pixel;
@@ -243,6 +243,11 @@ void main()
 	else if ( u_Shape == 33 )	// hit mark: four strokes, u_Arc is start and end
 	{
 		d = seg( abs( p ), vec2( u_Arc.x ), vec2( u_Arc.y ), u_Radius );
+	}
+	else if ( u_Shape == 34 )	// arrow of the train display, u_Arc.x is 1 for up and -1 for down
+	{
+		vec2 edge = size * 0.5 - u_Radius;
+		d = seg( vec2( abs( p.x ), p.y * u_Arc.x ), vec2( 0.0, -edge.y ), edge, u_Radius );
 	}
 	else if ( u_Shape > 30 )
 	{

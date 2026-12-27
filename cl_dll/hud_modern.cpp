@@ -1,6 +1,7 @@
 //=============================================================================
 //
-// Purpose: New look for health, armor, ammo, weapon menu, pickups, damage and flashlight, see hud_modern.h
+// Purpose: New look for health, armor, ammo, weapon menu, pickups, damage, flashlight, crosshair
+// and train, see hud_modern.h
 //
 // All sizes are for a screen height of 1080 and scaled to the real one.
 //
@@ -61,12 +62,17 @@ int HUD_GetWeaponCrosshair( int iId, bool bZoomed );
 #define FLASHLIGHT_BAR	110.0f
 #define FLASHLIGHT_LOW	20		// percent
 
+#define TRAIN_X			492.0f	// not further left, the armor is there
+#define TRAIN_OFFSET	54.0f	// centre, right of the first third like the old one
+#define TRAIN_WIDTH		50.0f
+#define TRAIN_ROW		19.0f
+
 #define LOW_HEALTH		25
 #define LOW_CLIP		0.25f	// part of the clip
 
 // Shapes in fs_hud.frag
 enum { SHAPE_TEXT = 0, SHAPE_BOX, SHAPE_CROSS, SHAPE_SHIELD, SHAPE_AMMO, // SHAPE_AMMO + ammoicon_t
-	SHAPE_DAMAGE = 20, SHAPE_ARC = 30, SHAPE_FLASHLIGHT, SHAPE_FLASHLIGHT_ON, SHAPE_HITMARK };
+	SHAPE_DAMAGE = 20, SHAPE_ARC = 30, SHAPE_FLASHLIGHT, SHAPE_FLASHLIGHT_ON, SHAPE_HITMARK, SHAPE_TRAIN };
 
 // Bits of the HitMark message, same in dlls/weapons.h
 #define HITMARK_HIT		(1 << 0)
@@ -168,6 +174,10 @@ static bool		s_bFlashlight, s_bFlashlightOn;
 static int		s_iBattery;
 static float	s_flFlashlight = 0.0f;	// 0-1, hidden while it is off and full
 
+static int		s_iTrain = 0;			// 0 = not on a train
+static int		s_iLastTrain = 0;
+static float	s_flTrainFlash = 0.0f;
+
 static bool		s_bCrosshair, s_bCrosshairTarget;
 static int		s_iCrosshair;
 
@@ -210,6 +220,7 @@ void ModernHud_VidInit( void )
 	s_flFlashlight = 0.0f;
 	ModernHud_ClearPain();
 	s_flHitMark = 0.0f;
+	s_iTrain = s_iLastTrain = 0;
 	s_iLastWeapon = -1;
 }
 
@@ -328,6 +339,11 @@ void ModernHud_SetFlashlight( bool bOn, int iBattery )
 	s_bFlashlight = true;
 	s_bFlashlightOn = bOn;
 	s_iBattery = iBattery;
+}
+
+void ModernHud_SetTrain( int iPosition )
+{
+	s_iTrain = iPosition;
 }
 
 bool ModernHud_CrosshairActive( void )
@@ -607,6 +623,44 @@ static void DrawHealthAndArmor( float flBottom, float dt )
 		DrawShape( SHAPE_SHIELD, x, flNumberBottom - S( DIGITS_SMALL * 0.5f ) - S( 13 ), flIcon, S( 26 ), color, flAlpha );
 		DrawNumber( s_Small, x + flIcon + S( 10 ), flNumberBottom - S( DIGITS_SMALL ), s_iArmor, color, flAlpha );
 		DrawBar( x, flBarY, S( ARMOR_BAR ), flFraction, s_ArmorBar.flTrail, color, flAlpha );
+	}
+}
+
+static void DrawTrain( float flScreenWidth, float flBottom, float dt )
+{
+	if ( s_iTrain != s_iLastTrain )
+	{
+		s_iLastTrain = s_iTrain;
+		s_flTrainFlash = 1.0f;
+	}
+	s_flTrainFlash = max( 0.0f, s_flTrainFlash - dt * 3.0f );
+
+	const float w = S( TRAIN_WIDTH ), h = S( 17 ), flRow = S( TRAIN_ROW );
+	const float x = max( S( TRAIN_X ), floorf( flScreenWidth / 3.0f + S( TRAIN_OFFSET ) - w * 0.5f ) );
+	DrawBackdrop( x, flBottom - flRow * 5.0f, w, flRow * 5.0f );
+
+	color_t color;
+	float flAlpha;
+	GetStyle( false, s_flTrainFlash, color, flAlpha );
+
+	// From the bottom: back, stop, three steps forward
+	for ( int i = 0; i < 5; i++ )
+	{
+		const bool bStop = i == 1;
+		const bool bLit = i == 0 ? s_iTrain == 5 : bStop ? s_iTrain == 1 : s_iTrain < 5 && s_iTrain >= i;
+		const float y = flBottom - ( i + 1 ) * flRow;
+		const float flThick = max( 1.0f, S( 5 ) * 0.5f );
+
+		glUniform2f( glGetUniformLocation( s_iProgram, "u_Arc" ), i == 0 ? -1.0f : 1.0f, 0.0f );
+		for ( int iLayer = 0; iLayer < 2; iLayer++ )
+		{
+			const color_t &c = iLayer ? ( bLit ? color : COLOR_NORMAL ) : COLOR_SHADOW;
+			const float a = iLayer ? ( bLit ? flAlpha : 0.18f ) : 0.5f;
+			if ( bStop )
+				DrawShape( SHAPE_BOX, x, y + floorf( ( h - S( 6 ) ) * 0.5f ), w, S( 6 ), c, a, S( 3 ) );
+			else
+				DrawShape( SHAPE_TRAIN, x, y, w, h, c, a, flThick );
+		}
 	}
 }
 
@@ -1083,7 +1137,7 @@ void ModernHud_Draw( void )
 	if ( !bHitMark )
 		s_flHitMark = 0.0f;
 
-	if ( ( bHitMark || s_bCrosshair || s_bHealth || s_bArmor || s_bAmmo || s_bMenu || s_iNumPickups || s_iNumDamage || s_bPain || s_bFlashlight ) && ModernHud_Active() )
+	if ( ( bHitMark || s_bCrosshair || s_bHealth || s_bArmor || s_bAmmo || s_bMenu || s_iNumPickups || s_iNumDamage || s_bPain || s_bFlashlight || s_iTrain ) && ModernHud_Active() )
 	{
 		CGLStateGuard guard;
 
@@ -1136,6 +1190,8 @@ void ModernHud_Draw( void )
 				DrawFlashlight( viewport[2] - S( MARGIN_X ), dt );
 			if ( s_bHealth || s_bArmor )
 				DrawHealthAndArmor( flBottom, dt );
+			if ( s_iTrain )
+				DrawTrain( (float)viewport[2], flBottom, dt );
 			if ( s_bAmmo )
 				DrawAmmo( viewport[2] - S( MARGIN_X ), flBottom, dt );
 			for ( int i = 0; i < s_iNumPickups; i++ )
@@ -1147,6 +1203,9 @@ void ModernHud_Draw( void )
 
 	s_bHealth = s_bArmor = s_bAmmo = s_bMenu = s_bPain = s_bFlashlight = s_bCrosshair = false;
 	s_iNumWeapons = s_iNumPickups = s_iNumDamage = 0;
+	if ( !s_iTrain )
+		s_iLastTrain = 0;
+	s_iTrain = 0;
 }
 
 #endif // _WIN32

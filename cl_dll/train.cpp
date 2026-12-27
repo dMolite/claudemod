@@ -23,6 +23,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "parsemsg.h"
+#include "hud_modern.h"
 
 DECLARE_MESSAGE(m_Train, Train )
 
@@ -47,6 +48,12 @@ int CHudTrain::VidInit(void)
 
 int CHudTrain::Draw(float fTime)
 {
+	if ( m_iPos && ModernHud_Active() )
+	{
+		ModernHud_SetTrain( m_iPos );
+		return 1;
+	}
+
 	if ( !m_hSprite )
 		m_hSprite = LoadSprite("sprites/%d_train.spr");
 

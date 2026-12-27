@@ -1,6 +1,7 @@
 //=============================================================================
 //
-// Purpose: New look for health, armor, ammo, weapon menu, pickups, damage and flashlight, drawn with OpenGL.
+// Purpose: New look for health, armor, ammo, weapon menu, pickups, damage, flashlight, crosshair
+// and train, drawn with OpenGL.
 //
 // The old HUD elements still decide when something is visible. They hand their
 // values over instead of drawing sprites. If ModernHud_Active is false (software
@@ -101,6 +102,9 @@ void ModernHud_ShowPain( void );	// call every frame in which it is visible
 
 void ModernHud_SetFlashlight( bool bOn, int iBattery );
 
+// Lever of a train: 1 stop, 2-4 forward, 5 back
+void ModernHud_SetTrain( int iPosition );
+
 // False = the engine has to draw the old crosshair
 bool ModernHud_CrosshairActive( void );
 void ModernHud_SetCrosshair( int iWeaponId, bool bZoomed, bool bOnTarget );
@@ -124,6 +128,7 @@ inline void ModernHud_AddPain( const float * ) {}
 inline void ModernHud_ClearPain( void ) {}
 inline void ModernHud_ShowPain( void ) {}
 inline void ModernHud_SetFlashlight( bool, int ) {}
+inline void ModernHud_SetTrain( int ) {}
 inline bool ModernHud_CrosshairActive( void ) { return false; }
 inline void ModernHud_SetCrosshair( int, bool, bool ) {}
 inline void ModernHud_Draw( void ) {}
