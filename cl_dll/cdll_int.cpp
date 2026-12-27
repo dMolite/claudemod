@@ -55,6 +55,7 @@ TeamFortressViewport *gViewPort = NULL;
 #include "gl_core.h"
 #include "impact_fx.h"
 #include "gun_light.h"
+#include "hud_modern.h"
 CSysModule *g_hParticleManModule = NULL;
 IParticleMan *g_pParticleMan = NULL;
 
@@ -180,6 +181,7 @@ int CL_DLLEXPORT HUD_VidInit( void )
 	gHUD.VidInit();
 	GLCore_VidInit();
 	ImpactFX_VidInit();
+	ModernHud_VidInit();
 
 	VGui_Startup();
 
@@ -205,6 +207,7 @@ void CL_DLLEXPORT HUD_Init( void )
 	GLPost_Init();
 	ImpactFX_Init();
 	GunLight_Init();
+	ModernHud_Init();
 	Scheme_Init();
 }
 
@@ -227,6 +230,7 @@ int CL_DLLEXPORT HUD_Redraw( float time, int intermission )
 	GLPost_Draw();
 
 	gHUD.Redraw( time, intermission );
+	ModernHud_Draw();
 
 	return 1;
 }

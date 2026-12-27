@@ -1,0 +1,582 @@
+//=============================================================================
+//
+// Purpose: New look for health, armor and ammo, see hud_modern.h
+//
+// All sizes are for a screen height of 1080 and scaled to the real one.
+//
+//=============================================================================
+#ifdef _WIN32
+
+#include "winsani_in.h"
+#include <windows.h>
+#include "winsani_out.h"
+#include <GL/glew.h>
+
+#include "hud.h"
+#include "cl_util.h"
+#include "gl_core.h"
+#include "hud_modern.h"
+
+// Clip size and ammo symbol of a weapon, see hl_weapons.cpp
+int HUD_GetWeaponMaxClip( int iId );
+int HUD_GetWeaponAmmoIcon( int iId );
+
+#define MARGIN_X		48.0f
+#define MARGIN_Y		34.0f
+#define DIGITS_BIG		42.0f	// height of the numbers
+#define DIGITS_SMALL	24.0f
+#define BAR_HEIGHT		6.0f
+#define BAR_GAP			10.0f	// between number and bar
+#define HEALTH_BAR		210.0f
+#define ARMOR_BAR		130.0f
+#define AMMO_BAR		210.0f
+#define MAX_ROUNDS		20		// clips up to this size show every round
+
+#define LOW_HEALTH		25
+#define LOW_CLIP		0.25f	// part of the clip
+
+// Shapes in fs_hud.frag
+enum { SHAPE_TEXT = 0, SHAPE_BOX, SHAPE_CROSS, SHAPE_SHIELD, SHAPE_AMMO }; // SHAPE_AMMO + ammoicon_t
+
+struct color_t { float r, g, b; };
+static const color_t COLOR_NORMAL	= { 1.00f, 0.69f, 0.16f };
+static const color_t COLOR_LOW		= { 1.00f, 0.20f, 0.13f };
+static const color_t COLOR_LOSS		= { 1.00f, 0.93f, 0.82f };
+static const color_t COLOR_SHADOW	= { 0.03f, 0.03f, 0.04f };
+
+// Digits rendered from a Windows font into a texture
+struct digits_t
+{
+	GLuint	iTexture;
+	int		iWidth;			// of the texture
+	int		iHeight;
+	int		iCell;			// width of one digit
+	int		iWantedHeight;	// 0 = has to be created
+};
+
+// A value that is shown as a bar. Lost parts stay visible for a moment.
+struct bar_t
+{
+	int		iValue;
+	bool	bValid;
+	float	flTrail;		// 0-1
+	float	flTrailTime;	// the trail waits until then
+	float	flFlash;		// 1 = just changed, fades to 0
+
+	void Update( int iNew, float flFraction, float flTime, float dt )
+	{
+		if ( !bValid )
+		{
+			bValid = true;
+			iValue = iNew;
+			flTrail = flFraction;
+			flFlash = 0.0f;
+			flTrailTime = 0.0f;
+		}
+
+		if ( iNew != iValue )
+		{
+			if ( iNew < iValue )
+				flTrailTime = flTime + 0.35f;
+			iValue = iNew;
+			flFlash = 1.0f;
+		}
+
+		flFlash = max( 0.0f, flFlash - dt * 3.0f );
+		if ( flTrailTime > flTime + 1.0f )
+			flTrailTime = flTime;	// the clock was reset
+		if ( flTime >= flTrailTime )
+			flTrail -= dt * 0.8f;
+		flTrail = max( flTrail, flFraction );
+	}
+};
+
+static cvar_t	*mod_hud = NULL;
+static cvar_t	*mod_hud_scale = NULL;
+
+static int		s_iGeneration = 0;
+static int		s_iReload = 0;
+static GLuint	s_iProgram = 0;
+static GLuint	s_iVertexArray = 0;
+static digits_t	s_Big, s_Small;
+
+static float	s_flScale = 1.0f;
+static float	s_flTime = 0.0f;
+static float	s_flLastTime = 0.0f;
+
+// Values of this frame
+static bool		s_bHealth, s_bArmor, s_bAmmo;
+static int		s_iHealth, s_iArmor;
+static int		s_iWeaponId, s_iClip, s_iReserve, s_iSecondary;
+
+static bar_t	s_HealthBar, s_ArmorBar, s_ClipBar;
+static int		s_iLastWeapon = -1;
+static int		s_iSeenClip = 0;	// largest clip seen, if the weapon does not tell
+
+void ModernHud_Init( void )
+{
+	mod_hud = CVAR_CREATE( "mod_hud", "1", FCVAR_ARCHIVE );
+	mod_hud_scale = CVAR_CREATE( "mod_hud_scale", "1", FCVAR_ARCHIVE );
+}
+
+void ModernHud_VidInit( void )
+{
+	s_HealthBar.bValid = s_ArmorBar.bValid = s_ClipBar.bValid = false;
+	s_bHealth = s_bArmor = s_bAmmo = false;
+	s_iLastWeapon = -1;
+}
+
+bool ModernHud_Active( void )
+{
+	if ( !mod_hud || !mod_hud->value || !GLCore_Ready() )
+		return false;
+
+	if ( s_iGeneration != GLCore_Generation() )
+	{
+		// Old numbers belong to a dead context, forget them without deleting
+		s_iGeneration = GLCore_Generation();
+		s_iReload = GLCore_ReloadCount();
+		memset( &s_Big, 0, sizeof( s_Big ) );
+		memset( &s_Small, 0, sizeof( s_Small ) );
+		glGenVertexArrays( 1, &s_iVertexArray );
+		s_iProgram = GLCore_LoadProgram( "gl_shaders/vs_hud.vert", "gl_shaders/fs_hud.frag" );
+	}
+	else if ( s_iReload != GLCore_ReloadCount() )
+	{
+		// A file with an error keeps the last working version
+		s_iReload = GLCore_ReloadCount();
+		const GLuint iNew = GLCore_LoadProgram( "gl_shaders/vs_hud.vert", "gl_shaders/fs_hud.frag" );
+		if ( iNew )
+		{
+			glDeleteProgram( s_iProgram );
+			s_iProgram = iNew;
+		}
+	}
+
+	return s_iProgram != 0;
+}
+
+void ModernHud_SetHealth( int iHealth )
+{
+	s_bHealth = true;
+	s_iHealth = max( iHealth, 0 );
+}
+
+void ModernHud_SetArmor( int iArmor )
+{
+	s_bArmor = true;
+	s_iArmor = max( iArmor, 0 );
+}
+
+void ModernHud_SetAmmo( int iWeaponId, int iClip, int iReserve, int iSecondary )
+{
+	s_bAmmo = true;
+	s_iWeaponId = iWeaponId;
+	s_iClip = iClip;
+	s_iReserve = iReserve;
+	s_iSecondary = iSecondary;
+}
+
+//-----------------------------------------------------------------------------
+// Digits. The font is only used at runtime, nothing of it is shipped.
+//-----------------------------------------------------------------------------
+
+// Draws 0-9 side by side. Returns the first and last line with ink.
+static bool DrawDigits( HDC hDC, int iFontHeight, int iCell, int iWidth, int iHeight, const DWORD *pBits, int &iTop, int &iBottom )
+{
+	HFONT hFont = CreateFontA( -iFontHeight, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, ANSI_CHARSET, OUT_TT_PRECIS,
+		CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_SWISS, "Bahnschrift" );
+	if ( !hFont )
+		return false;
+
+	HGDIOBJ hOldFont = SelectObject( hDC, hFont );
+	RECT rc = { 0, 0, iWidth, iHeight };
+	FillRect( hDC, &rc, (HBRUSH)GetStockObject( BLACK_BRUSH ) );
+	SetTextColor( hDC, RGB( 255, 255, 255 ) );
+	SetBkMode( hDC, TRANSPARENT );
+	SetTextAlign( hDC, TA_CENTER | TA_TOP );
+	for ( int i = 0; i < 10; i++ )
+	{
+		const char ch = (char)( '0' + i );
+		TextOutA( hDC, i * iCell + iCell / 2, 0, &ch, 1 );
+	}
+	GdiFlush();
+	SelectObject( hDC, hOldFont );
+	DeleteObject( hFont );
+
+	iTop = iHeight;
+	iBottom = -1;
+	for ( int y = 0; y < iHeight; y++ )
+	{
+		for ( int x = 0; x < iWidth; x++ )
+		{
+			if ( ( pBits[y * iWidth + x] & 0xFF ) > 100 )
+			{
+				iTop = min( iTop, y );
+				iBottom = y;
+				break;
+			}
+		}
+	}
+	return iBottom >= iTop;
+}
+
+static void CreateDigits( digits_t &digits, int iWantedHeight )
+{
+	glDeleteTextures( 1, &digits.iTexture );
+	memset( &digits, 0, sizeof( digits ) );
+	digits.iWantedHeight = iWantedHeight;	// also if it fails, do not try every frame
+
+	const int iCell = iWantedHeight;		// wide enough for every digit
+	const int iWidth = iCell * 10;
+	const int iHeight = iWantedHeight * 2;
+
+	BITMAPINFO bmi;
+	memset( &bmi, 0, sizeof( bmi ) );
+	bmi.bmiHeader.biSize = sizeof( bmi.bmiHeader );
+	bmi.bmiHeader.biWidth = iWidth;
+	bmi.bmiHeader.biHeight = -iHeight;
+	bmi.bmiHeader.biPlanes = 1;
+	bmi.bmiHeader.biBitCount = 32;
+
+	HDC hDC = CreateCompatibleDC( NULL );
+	DWORD *pBits = NULL;
+	HBITMAP hBitmap = hDC ? CreateDIBSection( hDC, &bmi, DIB_RGB_COLORS, (void **)&pBits, NULL, 0 ) : NULL;
+	if ( hBitmap && pBits )
+	{
+		HGDIOBJ hOldBitmap = SelectObject( hDC, hBitmap );
+
+		// Fonts differ: measure once, then hit the wanted height exactly
+		int iTop, iBottom;
+		int iFontHeight = iWantedHeight * 4 / 3;
+		bool bOk = DrawDigits( hDC, iFontHeight, iCell, iWidth, iHeight, pBits, iTop, iBottom );
+		for ( int i = 0; bOk && i < 4 && iBottom - iTop + 1 != iWantedHeight; i++ )
+		{
+			iFontHeight = max( 4, iFontHeight * iWantedHeight / ( iBottom - iTop + 1 ) );
+			bOk = DrawDigits( hDC, iFontHeight, iCell, iWidth, iHeight, pBits, iTop, iBottom );
+		}
+
+		if ( bOk )
+		{
+			// Widest digit decides the distance, so numbers do not jump
+			int iInk = 0;
+			for ( int i = 0; i < 10; i++ )
+			{
+				int iLeft = iCell, iRight = -1;
+				for ( int y = iTop; y <= iBottom; y++ )
+				{
+					for ( int x = 0; x < iCell; x++ )
+					{
+						if ( ( pBits[y * iWidth + i * iCell + x] & 0xFF ) > 60 )
+						{
+							iLeft = min( iLeft, x );
+							iRight = max( iRight, x );
+						}
+					}
+				}
+				iInk = max( iInk, iRight - iLeft + 1 );
+			}
+
+			glGenTextures( 1, &digits.iTexture );
+			glBindTexture( GL_TEXTURE_2D, digits.iTexture );
+			glPushClientAttrib( GL_CLIENT_PIXEL_STORE_BIT );
+			glPixelStorei( GL_UNPACK_SWAP_BYTES, GL_FALSE );
+			glPixelStorei( GL_UNPACK_ROW_LENGTH, 0 );
+			glPixelStorei( GL_UNPACK_SKIP_ROWS, 0 );
+			glPixelStorei( GL_UNPACK_SKIP_PIXELS, 0 );
+			glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+			const int iRows = iBottom - iTop + 1;
+			glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, iWidth, iRows, 0, GL_BGRA, GL_UNSIGNED_BYTE, pBits + iTop * iWidth );
+			glPopClientAttrib();
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+
+			digits.iWidth = iWidth;
+			digits.iHeight = iRows;
+			digits.iCell = min( iCell, iInk + max( 1, iWantedHeight / 16 ) );
+		}
+		SelectObject( hDC, hOldBitmap );
+	}
+	if ( hBitmap )
+		DeleteObject( hBitmap );
+	if ( hDC )
+		DeleteDC( hDC );
+}
+
+//-----------------------------------------------------------------------------
+// Drawing, all values in real pixels
+//-----------------------------------------------------------------------------
+static float S( float flSize )
+{
+	return floorf( flSize * s_flScale + 0.5f );
+}
+
+static void DrawShape( int iShape, float x, float y, float w, float h, const color_t &color, float flAlpha, float flRadius = 0.0f, float flSoft = 1.0f )
+{
+	if ( w <= 0.0f || h <= 0.0f )
+		return;
+
+	glUniform1i( glGetUniformLocation( s_iProgram, "u_Shape" ), iShape );
+	glUniform4f( glGetUniformLocation( s_iProgram, "u_Rect" ), x, y, w, h );
+	glUniform4f( glGetUniformLocation( s_iProgram, "u_Color" ), color.r, color.g, color.b, min( flAlpha, 1.0f ) );
+	glUniform1f( glGetUniformLocation( s_iProgram, "u_Radius" ), min( flRadius, min( w, h ) * 0.5f ) );
+	glUniform1f( glGetUniformLocation( s_iProgram, "u_Soft" ), flSoft );
+	glUniform1f( glGetUniformLocation( s_iProgram, "u_Grow" ), iShape == SHAPE_TEXT ? 0.0f : flSoft );
+	glDrawArrays( GL_TRIANGLE_STRIP, 0, 4 );
+}
+
+static int NumDigits( int iNumber )
+{
+	return iNumber >= 1000 ? 4 : iNumber >= 100 ? 3 : iNumber >= 10 ? 2 : 1;
+}
+
+static float NumberWidth( const digits_t &digits, int iNumber )
+{
+	return (float)( NumDigits( iNumber ) * digits.iCell );
+}
+
+// y is the top of the digits
+static void DrawNumber( const digits_t &digits, float x, float y, int iNumber, const color_t &color, float flAlpha )
+{
+	if ( !digits.iTexture )
+		return;
+
+	iNumber = min( iNumber, 9999 );
+	glBindTexture( GL_TEXTURE_2D, digits.iTexture );
+	const float flCell = digits.iWidth / 10.0f;
+	const float flBorder = ( flCell - digits.iCell ) * 0.5f;
+
+	for ( int i = NumDigits( iNumber ) - 1; i >= 0; i-- )
+	{
+		const int iDigit = iNumber % 10;
+		iNumber /= 10;
+
+		const float flLeft = floorf( iDigit * flCell + flBorder );
+		glUniform4f( glGetUniformLocation( s_iProgram, "u_TexRect" ), flLeft / digits.iWidth, 0.0f, ( flLeft + digits.iCell ) / digits.iWidth, 1.0f );
+
+		// Shadow first, keeps the number readable on bright walls
+		const float flShadow = max( 1.0f, S( 2 ) );
+		DrawShape( SHAPE_TEXT, x + i * digits.iCell + flShadow, y + flShadow, (float)digits.iCell, (float)digits.iHeight, COLOR_SHADOW, flAlpha * 0.55f );
+		DrawShape( SHAPE_TEXT, x + i * digits.iCell, y, (float)digits.iCell, (float)digits.iHeight, color, flAlpha );
+	}
+}
+
+// Empty part of a bar: dark on bright walls, faintly coloured in the dark
+static void DrawTrack( float x, float y, float w, float h, const color_t &color, float flRadius )
+{
+	DrawShape( SHAPE_BOX, x, y, w, h, COLOR_SHADOW, 0.55f, flRadius );
+	DrawShape( SHAPE_BOX, x, y, w, h, color, 0.16f, flRadius );
+}
+
+static void DrawBar( float x, float y, float w, float flFraction, float flTrail, const color_t &color, float flAlpha )
+{
+	const float h = S( BAR_HEIGHT ), r = h * 0.5f;
+	DrawTrack( x, y, w, h, color, r );
+	if ( flTrail > flFraction )
+		DrawShape( SHAPE_BOX, x, y, max( h, w * flTrail ), h, COLOR_LOSS, 0.8f, r );
+	if ( flFraction > 0.0f )
+		DrawShape( SHAPE_BOX, x, y, max( h, w * flFraction ), h, color, flAlpha, r );
+}
+
+// Soft dark cloud behind a group
+static void DrawBackdrop( float x, float y, float w, float h )
+{
+	const float flSoft = S( 70 );
+	DrawShape( SHAPE_BOX, x, y, w, h, COLOR_SHADOW, 0.42f, S( 24 ), flSoft );
+}
+
+static color_t Blend( const color_t &a, const color_t &b, float t )
+{
+	color_t c = { a.r + ( b.r - a.r ) * t, a.g + ( b.g - a.g ) * t, a.b + ( b.b - a.b ) * t };
+	return c;
+}
+
+// Colour and brightness of a value: red and pulsing if low, bright after a change
+static void GetStyle( bool bLow, float flFlash, color_t &color, float &flAlpha )
+{
+	color = bLow ? COLOR_LOW : COLOR_NORMAL;
+	flAlpha = 0.88f;
+	if ( bLow )
+		flAlpha = 0.8f + 0.2f * sinf( s_flTime * 7.0f );
+	color = Blend( color, COLOR_LOSS, flFlash * 0.6f );
+	flAlpha += ( 1.0f - flAlpha ) * flFlash;
+}
+
+static void DrawHealthAndArmor( float flBottom, float dt )
+{
+	const float flBarY = flBottom - S( BAR_HEIGHT );
+	const float flNumberBottom = flBarY - S( BAR_GAP );
+	const float flTop = flNumberBottom - S( DIGITS_BIG );
+	float x = S( MARGIN_X );
+	color_t color;
+	float flAlpha;
+
+	DrawBackdrop( x - S( 8 ), flTop, S( HEALTH_BAR ) + ( s_bArmor ? S( 44 + ARMOR_BAR ) : 0.0f ) + S( 16 ), flBottom - flTop );
+
+	if ( s_bHealth )
+	{
+		const float flFraction = min( s_iHealth / 100.0f, 1.0f );
+		s_HealthBar.Update( s_iHealth, flFraction, s_flTime, dt );
+		GetStyle( s_iHealth <= LOW_HEALTH, s_HealthBar.flFlash, color, flAlpha );
+
+		const float flIcon = S( 32 );
+		DrawShape( SHAPE_CROSS, x, flNumberBottom - S( DIGITS_BIG * 0.5f ) - flIcon * 0.5f, flIcon, flIcon, color, flAlpha, S( 2 ) );
+		DrawNumber( s_Big, x + flIcon + S( 14 ), flTop, s_iHealth, color, flAlpha );
+		DrawBar( x, flBarY, S( HEALTH_BAR ), flFraction, s_HealthBar.flTrail, color, flAlpha );
+	}
+	x += S( HEALTH_BAR + 44 );
+
+	if ( s_bArmor )
+	{
+		const float flFraction = min( s_iArmor / 100.0f, 1.0f );
+		s_ArmorBar.Update( s_iArmor, flFraction, s_flTime, dt );
+		GetStyle( false, s_ArmorBar.flFlash, color, flAlpha );
+		if ( s_iArmor == 0 )
+			flAlpha *= 0.45f;
+
+		const float flIcon = S( 24 );
+		DrawShape( SHAPE_SHIELD, x, flNumberBottom - S( DIGITS_SMALL * 0.5f ) - S( 13 ), flIcon, S( 26 ), color, flAlpha );
+		DrawNumber( s_Small, x + flIcon + S( 10 ), flNumberBottom - S( DIGITS_SMALL ), s_iArmor, color, flAlpha );
+		DrawBar( x, flBarY, S( ARMOR_BAR ), flFraction, s_ArmorBar.flTrail, color, flAlpha );
+	}
+}
+
+static void DrawAmmo( float flRight, float flBottom, float dt )
+{
+	const float flBarY = flBottom - S( BAR_HEIGHT );
+	const float flNumberBottom = flBarY - S( BAR_GAP );
+	const float flTop = flNumberBottom - S( DIGITS_BIG );
+	const float flBarX = flRight - S( AMMO_BAR );
+	const bool bClip = s_iClip >= 0;
+	color_t color;
+	float flAlpha;
+
+	if ( s_iWeaponId != s_iLastWeapon )
+	{
+		s_iLastWeapon = s_iWeaponId;
+		s_iSeenClip = 0;
+		s_ClipBar.bValid = false;
+	}
+
+	int iMaxClip = 0;
+	if ( bClip )
+	{
+		s_iSeenClip = max( s_iSeenClip, s_iClip );
+		iMaxClip = max( max( HUD_GetWeaponMaxClip( s_iWeaponId ), s_iSeenClip ), 1 );
+	}
+
+	const float flSecondary = s_iSecondary > 0 ? S( 90 ) : 0.0f;
+	DrawBackdrop( flBarX - S( 8 ) - flSecondary, flTop, S( AMMO_BAR + 16 ) + flSecondary, flBottom - flTop );
+
+	// Large number: the clip, or everything if the weapon has none
+	const int iMain = bClip ? s_iClip : s_iReserve;
+	const float flFraction = bClip ? min( (float)s_iClip / iMaxClip, 1.0f ) : 0.0f;
+	s_ClipBar.Update( iMain, flFraction, s_flTime, dt );
+	const bool bLow = bClip ? s_iClip <= iMaxClip * LOW_CLIP : s_iReserve == 0;
+	GetStyle( bLow, s_ClipBar.flFlash * 0.5f, color, flAlpha );
+
+	float x = flRight;
+	if ( bClip )
+	{
+		// Reserve at the right, fixed space for three digits
+		x -= 3 * s_Small.iCell;
+		color_t reserve;
+		float flReserveAlpha;
+		GetStyle( s_iReserve == 0, 0.0f, reserve, flReserveAlpha );
+		DrawNumber( s_Small, flRight - NumberWidth( s_Small, s_iReserve ), flNumberBottom - S( DIGITS_SMALL ), s_iReserve, reserve, flReserveAlpha * 0.8f );
+		x -= S( 14 );
+	}
+	DrawNumber( s_Big, x - NumberWidth( s_Big, iMain ), flTop, iMain, color, flAlpha );
+
+	const int iIcon = HUD_GetWeaponAmmoIcon( s_iWeaponId );
+	const float flIconHeight = S( 34 );
+	const float flIconWidth = iIcon == AMMOICON_BULLET ? S( 13 ) : flIconHeight;
+	DrawShape( SHAPE_AMMO + iIcon, flBarX, flNumberBottom - floorf( ( S( DIGITS_BIG ) + flIconHeight ) * 0.5f ), flIconWidth, flIconHeight, color, flAlpha );
+
+	if ( bClip && iMaxClip <= MAX_ROUNDS )
+	{
+		// One mark for every round, whole pixels so all look the same
+		const float flGap = max( 1.0f, S( 3 ) );
+		const float flWidth = floorf( ( S( AMMO_BAR ) + flGap ) / iMaxClip ) - flGap;
+		const float flStart = flRight - iMaxClip * ( flWidth + flGap ) + flGap;
+		for ( int i = 0; i < iMaxClip; i++ )
+		{
+			const float flX = flStart + i * ( flWidth + flGap );
+			DrawTrack( flX, flBarY, flWidth, S( BAR_HEIGHT ), color, S( 2 ) );
+			// Empties from the left, the last rounds stay next to the reserve
+			if ( i >= iMaxClip - s_iClip )
+				DrawShape( SHAPE_BOX, flX, flBarY, flWidth, S( BAR_HEIGHT ), color, flAlpha, S( 2 ) );
+		}
+	}
+	else if ( bClip )
+	{
+		DrawBar( flBarX, flBarY, S( AMMO_BAR ), flFraction, s_ClipBar.flTrail, color, flAlpha );
+	}
+
+	// Grenades of the MP5
+	if ( s_iSecondary > 0 )
+	{
+		const float flX = flBarX - S( 90 );
+		GetStyle( false, 0.0f, color, flAlpha );
+		DrawShape( SHAPE_AMMO + AMMOICON_BULLET, flX, flNumberBottom - S( 26 ), S( 14 ), S( 26 ), color, flAlpha );
+		DrawNumber( s_Small, flX + S( 24 ), flNumberBottom - S( DIGITS_SMALL ), s_iSecondary, color, flAlpha );
+	}
+}
+
+void ModernHud_Draw( void )
+{
+	if ( ( s_bHealth || s_bArmor || s_bAmmo ) && ModernHud_Active() )
+	{
+		CGLStateGuard guard;
+
+		GLint viewport[4];
+		glGetIntegerv( GL_VIEWPORT, viewport );
+		if ( viewport[2] > 0 && viewport[3] > 0 )
+		{
+			s_flTime = gEngfuncs.GetClientTime();
+			float dt = s_flTime - s_flLastTime;
+			s_flLastTime = s_flTime;
+			dt = dt < 0.0f ? 0.0f : min( dt, 0.1f );
+
+			s_flScale = viewport[3] / 1080.0f * min( max( mod_hud_scale->value, 0.5f ), 2.0f );
+			// Narrow windows: both groups have to fit side by side
+			s_flScale = min( s_flScale, viewport[2] / 1000.0f );
+
+			glActiveTexture( GL_TEXTURE0 );
+			if ( s_Big.iWantedHeight != (int)max( 6.0f, S( DIGITS_BIG ) ) )
+				CreateDigits( s_Big, (int)max( 6.0f, S( DIGITS_BIG ) ) );
+			if ( s_Small.iWantedHeight != (int)max( 6.0f, S( DIGITS_SMALL ) ) )
+				CreateDigits( s_Small, (int)max( 6.0f, S( DIGITS_SMALL ) ) );
+
+			glDisable( GL_DEPTH_TEST );
+			glDisable( GL_STENCIL_TEST );
+			glDisable( GL_SCISSOR_TEST );
+			glDisable( GL_ALPHA_TEST );
+			glDisable( GL_CULL_FACE );
+			glDisable( GL_SAMPLE_ALPHA_TO_COVERAGE );
+			glDisable( GL_FRAMEBUFFER_SRGB );
+			glPolygonMode( GL_FRONT_AND_BACK, GL_FILL );
+			glColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE );
+			glEnable( GL_BLEND );
+			glBlendEquation( GL_FUNC_ADD );
+			glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+			glBindVertexArray( s_iVertexArray );
+
+			glUseProgram( s_iProgram );
+			glUniform1i( glGetUniformLocation( s_iProgram, "u_Glyphs" ), 0 );
+			glUniform2f( glGetUniformLocation( s_iProgram, "u_Screen" ), (float)viewport[2], (float)viewport[3] );
+
+			const float flBottom = viewport[3] - S( MARGIN_Y );
+			if ( s_bHealth || s_bArmor )
+				DrawHealthAndArmor( flBottom, dt );
+			if ( s_bAmmo )
+				DrawAmmo( viewport[2] - S( MARGIN_X ), flBottom, dt );
+		}
+	}
+
+	s_bHealth = s_bArmor = s_bAmmo = false;
+}
+
+#endif // _WIN32

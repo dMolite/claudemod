@@ -281,6 +281,18 @@ void GLCore_Init( void )
 //-----------------------------------------------------------------------------
 // CGLStateGuard
 //-----------------------------------------------------------------------------
+static int s_iReloadCount = 0;
+
+void GLCore_ReloadShaders( void )
+{
+	s_iReloadCount++;
+}
+
+int GLCore_ReloadCount( void )
+{
+	return s_iReloadCount;
+}
+
 CGLStateGuard::CGLStateGuard( void )
 {
 	// All enables, blending, colour mask, depth, stencil, polygon mode, viewport

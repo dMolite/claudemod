@@ -20,6 +20,7 @@
 
 #include "hud.h"
 #include "cl_util.h"
+#include "hud_modern.h"
 #include "parsemsg.h"
 
 #include <string.h>
@@ -107,6 +108,12 @@ int CHudBattery::Draw(float flTime)
 
 	if (!(gHUD.m_iWeaponBits & (1<<(WEAPON_SUIT)) ))
 		return 1;
+
+	if ( ModernHud_Active() )
+	{
+		ModernHud_SetArmor( m_iBat );
+		return 1;
+	}
 
 	// Has health changed? Flash the health #
 	if (m_fFade)

@@ -20,6 +20,7 @@
 
 #include "hud.h"
 #include "cl_util.h"
+#include "hud_modern.h"
 #include "parsemsg.h"
 #include "pm_shared.h"
 
@@ -891,6 +892,12 @@ int CHudAmmo::Draw(float flTime)
 	if ((pw->iAmmoType < 0) && (pw->iAmmo2Type < 0))
 		return 0;
 
+
+	if ( pw->iAmmoType > 0 && ModernHud_Active() )
+	{
+		ModernHud_SetAmmo( pw->iId, pw->iClip, gWR.CountAmmo( pw->iAmmoType ), pw->iAmmo2Type > 0 ? gWR.CountAmmo( pw->iAmmo2Type ) : -1 );
+		return 1;
+	}
 
 	int iFlags = DHN_DRAWZERO; // draw 0 values
 

@@ -27,6 +27,10 @@ int GLCore_Generation( void );
 // Notes the OpenGL state for the command mod_glinfo
 void GLCore_Probe( const char *pszWhere );
 
+// Increased by mod_reloadshaders, users of GLCore_LoadProgram then load again
+void GLCore_ReloadShaders( void );
+int GLCore_ReloadCount( void );
+
 // Links a program from two files, for example "gl_shaders/vs_post.vert".
 // Prints errors to the console. Returns 0 on failure.
 unsigned int GLCore_LoadProgram( const char *pszVertexFile, const char *pszFragmentFile );

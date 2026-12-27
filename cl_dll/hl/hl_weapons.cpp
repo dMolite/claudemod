@@ -28,6 +28,7 @@
 #include "r_efx.h"
 
 #include "../hud_iface.h"
+#include "../hud_modern.h"
 #include "../com_weapons.h"
 #include "../demo.h"
 
@@ -125,6 +126,51 @@ void HUD_PrepEntity( CBaseEntity *pEntity, CBasePlayer *pWeaponOwner )
 		((CBasePlayerWeapon *)pEntity)->GetItemInfo( &info );
 
 		g_pWpns[ info.iId ] = (CBasePlayerWeapon *)pEntity;
+	}
+}
+
+/*
+=====================
+HUD_GetWeaponMaxClip
+
+Rounds that fit into the clip of a weapon, for the HUD. 0 if unknown or without a clip.
+=====================
+*/
+int HUD_GetWeaponMaxClip( int iId )
+{
+	if ( iId < 0 || iId >= 32 || !g_pWpns[ iId ] )
+		return 0;
+
+	ItemInfo info;
+	memset( &info, 0, sizeof( info ) );
+	if ( !g_pWpns[ iId ]->GetItemInfo( &info ) )
+		return 0;
+
+	return max( info.iMaxClip, 0 );
+}
+
+/*
+=====================
+HUD_GetWeaponAmmoIcon
+
+Symbol next to the ammo number, new weapons go here
+=====================
+*/
+int HUD_GetWeaponAmmoIcon( int iId )
+{
+	switch ( iId )
+	{
+	case WEAPON_SHOTGUN:		return AMMOICON_SHELL;
+	case WEAPON_CROSSBOW:		return AMMOICON_BOLT;
+	case WEAPON_RPG:			return AMMOICON_ROCKET;
+	case WEAPON_GAUSS:
+	case WEAPON_EGON:			return AMMOICON_ENERGY;
+	case WEAPON_HORNETGUN:		return AMMOICON_HORNET;
+	case WEAPON_HANDGRENADE:	return AMMOICON_GRENADE;
+	case WEAPON_TRIPMINE:
+	case WEAPON_SATCHEL:		return AMMOICON_CHARGE;
+	case WEAPON_SNARK:			return AMMOICON_SNARK;
+	default:					return AMMOICON_BULLET;
 	}
 }
 

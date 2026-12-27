@@ -70,6 +70,7 @@ static bool s_bReload = false;
 static void GLPost_ReloadShaders_f( void )
 {
 	s_bReload = true;
+	GLCore_ReloadShaders();
 	gEngfuncs.pfnClientCmd( "gl_reloadshaders\n" );
 }
 

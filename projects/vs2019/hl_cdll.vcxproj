@@ -170,6 +170,7 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClCompile Include="..\..\cl_dll\view_feel.cpp" />
     <ClCompile Include="..\..\cl_dll\impact_fx.cpp" />
     <ClCompile Include="..\..\cl_dll\gun_light.cpp" />
+    <ClCompile Include="..\..\cl_dll\hud_modern.cpp" />
     <ClCompile Include="..\..\cl_dll\voice_status.cpp" />
     <ClCompile Include="..\..\common\parsemsg.cpp" />
     <ClCompile Include="..\..\external\GLEW\glew.c" />
@@ -233,6 +234,7 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClInclude Include="..\..\cl_dll\view_feel.h" />
     <ClInclude Include="..\..\cl_dll\impact_fx.h" />
     <ClInclude Include="..\..\cl_dll\gun_light.h" />
+    <ClInclude Include="..\..\cl_dll\hud_modern.h" />
     <ClInclude Include="..\..\cl_dll\wrect.h" />
     <ClInclude Include="..\..\common\parsemsg.h" />
     <ClInclude Include="..\..\game_shared\vgui_scrollbar2.h" />
@@ -247,11 +249,13 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClInclude Include="..\..\pm_shared\pm_shared.h" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="..\..\cl_dll\gl_shaders\fs_hud.frag" />
     <None Include="..\..\cl_dll\gl_shaders\fs_post_bright.frag" />
     <None Include="..\..\cl_dll\gl_shaders\fs_post_composite.frag" />
     <None Include="..\..\cl_dll\gl_shaders\fs_post_down.frag" />
     <None Include="..\..\cl_dll\gl_shaders\fs_post_up.frag" />
     <None Include="..\..\cl_dll\gl_shaders\fs_world.frag" />
+    <None Include="..\..\cl_dll\gl_shaders\vs_hud.vert" />
     <None Include="..\..\cl_dll\gl_shaders\vs_post.vert" />
     <None Include="..\..\cl_dll\gl_shaders\vs_world.vert" />
   </ItemGroup>

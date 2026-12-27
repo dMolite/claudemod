@@ -306,6 +306,9 @@
     <ClCompile Include="..\..\cl_dll\gun_light.cpp">
       <Filter>Source Files\cl_dll</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\cl_dll\hud_modern.cpp">
+      <Filter>Source Files\cl_dll</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\cl_dll\vgui_ServerBrowser.cpp">
       <Filter>Source Files\cl_dll</Filter>
     </ClCompile>
@@ -458,6 +461,9 @@
     <ClInclude Include="..\..\cl_dll\gun_light.h">
       <Filter>Header Files\cl_dll</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\cl_dll\hud_modern.h">
+      <Filter>Header Files\cl_dll</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <Library Include="..\..\lib\public\game_controls.lib" />
@@ -466,6 +472,9 @@
     <Filter Include="Shader Files">
       <UniqueIdentifier>{6D0B7C52-3E1F-4F0A-9A63-5B0C8E1D7F24}</UniqueIdentifier>
     </Filter>
+    <None Include="..\..\cl_dll\gl_shaders\fs_hud.frag">
+      <Filter>Shader Files</Filter>
+    </None>
     <None Include="..\..\cl_dll\gl_shaders\fs_post_bright.frag">
       <Filter>Shader Files</Filter>
     </None>
@@ -479,6 +488,9 @@
       <Filter>Shader Files</Filter>
     </None>
     <None Include="..\..\cl_dll\gl_shaders\fs_world.frag">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="..\..\cl_dll\gl_shaders\vs_hud.vert">
       <Filter>Shader Files</Filter>
     </None>
     <None Include="..\..\cl_dll\gl_shaders\vs_post.vert">
