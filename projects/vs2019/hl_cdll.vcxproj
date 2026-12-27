@@ -173,6 +173,7 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClCompile Include="..\..\cl_dll\impact_fx.cpp" />
     <ClCompile Include="..\..\cl_dll\explosion_fx.cpp" />
     <ClCompile Include="..\..\cl_dll\gun_smoke.cpp" />
+    <ClCompile Include="..\..\cl_dll\muzzle_fx.cpp" />
     <ClCompile Include="..\..\cl_dll\mod_particle.cpp" />
     <ClCompile Include="..\..\cl_dll\gun_light.cpp" />
     <ClCompile Include="..\..\cl_dll\hud_image.cpp" />
@@ -243,6 +244,7 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClInclude Include="..\..\cl_dll\impact_fx.h" />
     <ClInclude Include="..\..\cl_dll\explosion_fx.h" />
     <ClInclude Include="..\..\cl_dll\gun_smoke.h" />
+    <ClInclude Include="..\..\cl_dll\muzzle_fx.h" />
     <ClInclude Include="..\..\cl_dll\mod_particle.h" />
     <ClInclude Include="..\..\cl_dll\gun_light.h" />
     <ClInclude Include="..\..\cl_dll\hud_image.h" />

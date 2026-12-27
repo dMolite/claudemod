@@ -57,6 +57,7 @@ TeamFortressViewport *gViewPort = NULL;
 #include "impact_fx.h"
 #include "explosion_fx.h"
 #include "gun_smoke.h"
+#include "muzzle_fx.h"
 #include "pm_defs.h"
 #include "ev_hldm.h"
 #include "gun_light.h"
@@ -191,6 +192,7 @@ int CL_DLLEXPORT HUD_VidInit( void )
 	ImpactFX_VidInit();
 	ExplosionFX_VidInit();
 	GunSmoke_VidInit();
+	MuzzleFX_VidInit();
 	LaserDot_VidInit();
 	ModernHud_VidInit();
 
@@ -219,6 +221,7 @@ void CL_DLLEXPORT HUD_Init( void )
 	ImpactFX_Init();
 	ExplosionFX_Init();
 	GunSmoke_Init();
+	MuzzleFX_Init();
 	EV_HLDM_HookMessages();
 	GunLight_Init();
 	WorldLight_Init();

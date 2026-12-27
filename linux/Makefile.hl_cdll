@@ -82,6 +82,7 @@ HL1_OBJS = \
 	$(HL1_OBJ_DIR)/impact_fx.o \
 	$(HL1_OBJ_DIR)/explosion_fx.o \
 	$(HL1_OBJ_DIR)/gun_smoke.o \
+	$(HL1_OBJ_DIR)/muzzle_fx.o \
 	$(HL1_OBJ_DIR)/mod_particle.o \
 	$(HL1_OBJ_DIR)/gun_light.o \
 	$(HL1_OBJ_DIR)/hud_image.o \

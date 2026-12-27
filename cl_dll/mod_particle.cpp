@@ -15,6 +15,8 @@
 #include "mod_particle.h" // last, removes the min and max macros
 
 #define TRAIL_INTERVAL	0.035f	// seconds between two puffs of a trail
+#define FOLLOW_VIEWMODEL	-1
+#define VIEWMODEL_DEPTH	11.0f	// effects at the view model are drawn that close, the player keeps more distance to walls
 
 extern vec3_t v_origin, v_angles; // last view
 
@@ -36,6 +38,29 @@ void CModParticle::SetLife( float flLife, float flFadeStart )
 	m_flDieTime = m_flBorn + flLife;
 }
 
+void CModParticle::Follow( const struct cl_entity_s *entity, int iAttachment, const Vector &vecDirection, float flAhead )
+{
+	m_iFollow = entity == gEngfuncs.GetViewModel() ? FOLLOW_VIEWMODEL : entity->index;
+	m_iAttachment = iAttachment;
+	m_pFollowModel = entity->model;
+	m_vDirection = vecDirection;
+	m_flAhead = flAhead;
+}
+
+bool CModParticle::UpdateFollow( void )
+{
+	const cl_entity_t *entity = m_iFollow == FOLLOW_VIEWMODEL ? gEngfuncs.GetViewModel() : gEngfuncs.GetEntityByIndex( m_iFollow );
+	if ( !entity || entity->model != m_pFollowModel )
+		return false;
+
+	if ( m_iFollow == FOLLOW_VIEWMODEL )
+		m_vDirection = ModParticle_ViewModelForward();
+
+	const float *pos = entity->attachment[m_iAttachment];
+	m_vOrigin = Vector( pos[0], pos[1], pos[2] ) + m_vDirection * m_flAhead;
+	return true;
+}
+
 void CModParticle::Think( float time )
 {
 	const float flNow = gEngfuncs.GetClientTime();
@@ -50,6 +75,12 @@ void CModParticle::Think( float time )
 	}
 
 	if ( m_bBubble && gEngfuncs.PM_PointContents( m_vOrigin, NULL ) != CONTENTS_WATER )
+	{
+		Die();
+		return;
+	}
+
+	if ( m_iFollow && !UpdateFollow() )
 	{
 		Die();
 		return;
@@ -90,6 +121,8 @@ void CModParticle::Draw( void )
 {
 	if ( m_flStreak > 0.0f )
 		DrawStreak();
+	else if ( m_flLength > 0.0f )
+		DrawJet();
 	else if ( m_flPull > 0.0f )
 		DrawPulled();
 	else
@@ -113,6 +146,46 @@ static void DrawQuad( const Vector *v, int iRendermode, const Vector &color, flo
 	pTri->End();
 	pTri->CullFace( TRI_FRONT );
 	pTri->RenderMode( kRenderNormal );
+}
+
+void CModParticle::DrawSprite( Vector *v, int iFrame, float flBrightness )
+{
+	if ( !gEngfuncs.pTriAPI->SpriteTexture( m_pTexture, iFrame ) )
+		return;
+
+	// The view model may reach into a wall. Closer to the eye and smaller looks the same and stays visible.
+	if ( m_iFollow == FOLLOW_VIEWMODEL )
+	{
+		const Vector vecEye( v_origin[0], v_origin[1], v_origin[2] );
+		const float flDist = ( m_vOrigin - vecEye ).Length();
+		if ( flDist > VIEWMODEL_DEPTH )
+		{
+			for ( int i = 0; i < 4; i++ )
+				v[i] = vecEye + ( v[i] - vecEye ) * ( VIEWMODEL_DEPTH / flDist );
+		}
+	}
+
+	DrawQuad( v, m_iRendermode, m_vColor, flBrightness );
+}
+
+//-----------------------------------------------------------------------------
+// Stands on its origin and points in its direction, turned towards the eye
+//-----------------------------------------------------------------------------
+void CModParticle::DrawJet( void )
+{
+	const Vector vecTo = m_vOrigin - v_origin;
+	Vector vecSide = CrossProduct( m_vDirection, vecTo.Normalize() );
+	const float flSide = vecSide.Length();
+	if ( flSide < 0.02f )
+		return;
+	vecSide = vecSide * ( m_flSize * 0.5f / flSide );
+
+	// Flat, so it fades out when seen from the front or from behind
+	const float flFade = flSide * 4.0f > 1.0f ? 1.0f : flSide * 4.0f;
+
+	const Vector vecTip = m_vOrigin + m_vDirection * m_flLength;
+	Vector v[4] = { vecTip - vecSide, vecTip + vecSide, m_vOrigin + vecSide, m_vOrigin - vecSide };
+	DrawSprite( v, m_iFrame, m_flBrightness * flFade );
 }
 
 //-----------------------------------------------------------------------------
@@ -170,11 +243,8 @@ void CModParticle::DrawPulled( void )
 	const Vector y = up * c - right * s;
 	const Vector org = Vector( v_origin[0], v_origin[1], v_origin[2] ) + vecTo * flScale;
 
-	if ( !gEngfuncs.pTriAPI->SpriteTexture( m_pTexture, m_iFrame ) )
-		return;
-
-	const Vector v[4] = { org - x + y, org + x + y, org + x - y, org - x - y };
-	DrawQuad( v, m_iRendermode, m_vColor, m_flBrightness * flNear );
+	Vector v[4] = { org - x + y, org + x + y, org + x - y, org - x - y };
+	DrawSprite( v, m_iFrame, m_flBrightness * flNear );
 }
 
 CModParticle *ModParticle_New( const char *pszClass, model_s *pSprite, const Vector &org, const Vector &vel, float flSize, float flEndSize, float flBrightness, float flLife, float flFadeStart )
@@ -226,6 +296,16 @@ model_s *ModParticle_LoadSprite( const char *pszFile )
 
 	HSPRITE hSprite = gEngfuncs.pfnSPR_Load( pszFile );
 	return hSprite ? (model_s *)gEngfuncs.GetSpritePointer( hSprite ) : NULL;
+}
+
+Vector ModParticle_ViewModelForward( void )
+{
+	// Models count the pitch the other way round
+	const cl_entity_t *pView = gEngfuncs.GetViewModel();
+	const Vector vecAngles( -pView->angles[0], pView->angles[1], pView->angles[2] );
+	Vector forward, right, up;
+	gEngfuncs.pfnAngleVectors( vecAngles, forward, right, up );
+	return forward;
 }
 
 float ModParticle_Random( float flMin, float flMax )

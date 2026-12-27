@@ -48,8 +48,21 @@ public:
 	float	m_flTrail;				// size of the smoke it leaves behind
 	float	m_flNextTrail;
 	bool	m_bBubble;				// disappears outside of water
+	float	m_flLength;				// drawn that long along m_vDirection, m_flSize is the width
+
+	// Stays at an attachment of a model, flAhead units in the direction
+	void	Follow( const struct cl_entity_s *entity, int iAttachment, const Vector &vecDirection, float flAhead );
 
 private:
+	int		m_iFollow;				// index of the entity, FOLLOW_VIEWMODEL or 0
+	int		m_iAttachment;
+	model_s	*m_pFollowModel;		// gone when the entity changes its model
+	Vector	m_vDirection;
+	float	m_flAhead;
+
+	bool	UpdateFollow( void );
+	void	DrawSprite( Vector *v, int iFrame, float flBrightness );
+	void	DrawJet( void );
 	void	DrawStreak( void );
 	void	DrawPulled( void );
 };
@@ -68,6 +81,9 @@ bool ModParticle_Ready( void );
 
 // Returns NULL and tells it in the console if the file is missing
 model_s *ModParticle_LoadSprite( const char *pszFile );
+
+// Direction of the view model, with sway and recoil
+Vector ModParticle_ViewModelForward( void );
 
 float ModParticle_Random( float flMin, float flMax );
 

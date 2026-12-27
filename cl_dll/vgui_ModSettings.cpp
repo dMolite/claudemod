@@ -92,6 +92,7 @@ static const setting_t s_Settings[] =
 
 	{ GROUP_WEAPONS, SETTING_SLIDER, "mod_sway", "Weapon sway", "0 = off, 1 = normal", 1, 0, 3, 0.1f, NULL },
 	{ GROUP_WEAPONS, SETTING_SLIDER, "mod_recoil", "Weapon recoil", "Only visual, your aim stays the same. 0 = off, 1 = normal", 1, 0, 3, 0.1f, NULL },
+	{ GROUP_WEAPONS, SETTING_SLIDER, "mod_muzzleflash", "Muzzle flash", "Flame and sparks. 0 = original, 1 = normal", 1, 0, 2, 0.1f, NULL },
 	{ GROUP_WEAPONS, SETTING_SLIDER, "mod_gunlight", "Muzzle light", "0 = off, 1 = normal", 1, 0, 3, 0.1f, NULL },
 	{ GROUP_WEAPONS, SETTING_SLIDER, "mod_gunsmoke", "Muzzle smoke", "0 = off, 1 = normal", 1, 0, 2, 0.1f, NULL },
 	{ GROUP_WEAPONS, SETTING_SLIDER, "mod_impacts", "Impact effects", "Dust, sparks and splinters. 0 = original, 1 = normal", 1, 0, 3, 0.1f, NULL },

@@ -10,6 +10,8 @@ mod_laserdot.spr  laser dot of the rocket launcher (additive, red)
 mod_fire.spr   burning puffs, 2 shapes with 12 frames each (additive, fire colours)
 mod_smoke.spr  billowing smoke, 4 shapes         (index alpha, coloured in code)
 mod_bubble.spr air bubble under water            (additive)
+mod_muzzle.spr muzzle flame from behind: 4 stars, 4 balls (additive, flame colours)
+mod_muzzlejet.spr muzzle flame from the side, muzzle at the bottom, 4 shapes (additive, flame colours)
 """
 import math
 import os
@@ -214,6 +216,64 @@ def bubble(size):
     return out
 
 
+def muzzle(rng, size, prongs):
+    # gas bursting out of the muzzle, seen from behind. No prongs = a ball with ragged edges
+    lumps = billow(rng, size, 0.16)
+    start = rng.uniform(0, 2 * math.pi)
+    rays = [(start + (k + rng.uniform(-0.22, 0.22)) / prongs * 2 * math.pi, rng.uniform(0.6, 0.98), rng.uniform(0.1, 0.17))
+            for k in range(prongs)]
+    out = []
+    for i in range(size * size):
+        x, y = (i % size + 0.5) / size * 2 - 1, (i // size + 0.5) / size * 2 - 1
+        r = math.hypot(x, y)
+        n = lumps[i] - 0.5
+        if prongs:
+            v = 0.95 * max(0.0, 1 - r / 0.42) ** 1.2
+            rough = 1.0
+        else:
+            # smooth in the middle, noise only eats into the edge
+            v = 1.1 * smooth(0.98, 0.0, r - n * 0.95 * smooth(0.1, 0.7, r)) ** 1.5
+            rough = smooth(0.15, 0.8, r)
+        for a, length, width in rays:
+            along = (x * math.cos(a) + y * math.sin(a)) / length
+            if 0 < along < 1:
+                side = abs(-x * math.sin(a) + y * math.cos(a) + n * 0.12)
+                w = width * (0.35 + 1.6 * along) * (1 - along) ** 0.6 + 0.01
+                v += 0.8 * (1 - along) ** 0.75 * math.exp(-(side / w) ** 2)
+        out.append(min(1.0, v * (1 - 0.2 * rough + 0.7 * n * rough)) * smooth(1.0, 0.8, r))
+    return out
+
+
+def muzzle_jet(rng, size):
+    # from the side: starts thin at the bottom, gets thick and ends in ragged tongues
+    lumps = billow(rng, size, 0.18)
+    bend, phase = rng.uniform(-0.1, 0.1), rng.uniform(0, 6)
+    out = []
+    for i in range(size * size):
+        x, y = (i % size + 0.5) / size * 2 - 1, 1 - (i // size + 0.5) / size
+        n = lumps[i] - 0.5
+        x += bend * math.sin(phase + 4 * y) * y + n * 0.35 * y
+        width = 0.1 + 0.42 * smooth(-0.1, 0.45, y) * smooth(1.1, 0.4, y + n * 0.5)
+        side = max(0.0, 1 - (abs(x) / width) ** 1.6)
+        v = side * (1.1 - 0.95 * smooth(0.1, 1.0, y - n * 0.35 * smooth(0.1, 0.6, y))) * smooth(0.0, 0.06, y) * smooth(1.0, 0.88, y)
+        out.append(min(1.0, v))
+    return out
+
+
+def flame_palette():
+    # hotter than the fire of explosions: black, orange, yellow, almost white
+    stops = [(0.0, (0, 0, 0)), (0.2, (92, 28, 5)), (0.45, (232, 112, 22)), (0.7, (255, 196, 88)), (1.0, (255, 246, 214))]
+    out = []
+    for i in range(256):
+        v = i / 255
+        for (a, ca), (b, cb) in zip(stops, stops[1:]):
+            if a <= v <= b:
+                t = (v - a) / (b - a)
+                out += [int(x + (y - x) * t) for x, y in zip(ca, cb)]
+                break
+    return out
+
+
 rng = random.Random(25)
 write_sprite("mod_dust.spr", 64, INDEXALPHA, [dust(rng, 64) for _ in range(4)])
 write_sprite("mod_chip.spr", 32, INDEXALPHA,
@@ -226,3 +286,8 @@ rng = random.Random(98)
 write_sprite("mod_fire.spr", 128, ADDITIVE, fire(rng, 128, 12) + fire(rng, 128, 12), fire_palette())
 write_sprite("mod_smoke.spr", 128, INDEXALPHA, [smoke(rng, 128) for _ in range(4)])
 write_sprite("mod_bubble.spr", 32, ADDITIVE, [bubble(32)])
+
+rng = random.Random(357)
+write_sprite("mod_muzzle.spr", 128, ADDITIVE,
+             [muzzle(rng, 128, p) for p in (3, 4, 5, 4)] + [muzzle(rng, 128, 0) for _ in range(4)], flame_palette())
+write_sprite("mod_muzzlejet.spr", 128, ADDITIVE, [muzzle_jet(rng, 128) for _ in range(4)], flame_palette())

@@ -19,6 +19,7 @@
 #include "particleman.h"
 #include "gun_light.h"
 #include "gun_smoke.h"
+#include "muzzle_fx.h"
 #include "world_light.h"
 extern IParticleMan *g_pParticleMan;
 
@@ -335,6 +336,15 @@ void CL_DLLEXPORT HUD_CreateEntities( void )
 extern int g_bACSpinning[33];
 #endif 
 
+static void MuzzleFlash( const struct cl_entity_s *entity, int iAttachment, int iType )
+{
+	if ( !MuzzleFX_Flash( entity, iAttachment, iType ) )
+		gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[iAttachment], iType );
+
+	GunLight_Monster( entity, iAttachment );
+	GunSmoke_Monster( entity, iAttachment );
+}
+
 /*
 =========================
 HUD_StudioEvent
@@ -361,33 +371,25 @@ void CL_DLLEXPORT HUD_StudioEvent( const struct mstudioevent_s *event, const str
 	case 5001:
 		if ( iMuzzleFlash )
 		{
-			gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[0], atoi( event->options) );
-			GunLight_Monster( entity, 0 );
-			GunSmoke_Monster( entity, 0 );
+			MuzzleFlash( entity, 0, atoi( event->options ) );
 		}
 		break;
 	case 5011:
 		if ( iMuzzleFlash )
 		{
-			gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[1], atoi( event->options) );
-			GunLight_Monster( entity, 1 );
-			GunSmoke_Monster( entity, 1 );
+			MuzzleFlash( entity, 1, atoi( event->options ) );
 		}
 		break;
 	case 5021:
 		if ( iMuzzleFlash )
 		{
-			gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[2], atoi( event->options) );
-			GunLight_Monster( entity, 2 );
-			GunSmoke_Monster( entity, 2 );
+			MuzzleFlash( entity, 2, atoi( event->options ) );
 		}
 		break;
 	case 5031:
 		if ( iMuzzleFlash )
 		{
-			gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[3], atoi( event->options) );
-			GunLight_Monster( entity, 3 );
-			GunSmoke_Monster( entity, 3 );
+			MuzzleFlash( entity, 3, atoi( event->options ) );
 		}
 		break;
 	case 5002:
