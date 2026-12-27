@@ -25,6 +25,7 @@
 #include "event_api.h"
 #include "entity_types.h"
 #include "r_efx.h"
+#include "../gun_light.h"
 
 extern BEAM *pBeam;
 extern BEAM *pBeam2;
@@ -62,6 +63,11 @@ void UpdateBeams ( void )
 	gEngfuncs.pEventAPI->EV_PlayerTrace( vecSrc, vecEnd, PM_STUDIO_BOX, -1, &tr );
 
 	gEngfuncs.pEventAPI->EV_PopPMStates();
+
+	vec3_t vecMuzzle, vecHit;
+	VectorMA( vecSrc, 24, forward, vecMuzzle );
+	VectorMA( tr.endpos, -8, forward, vecHit );
+	GunLight_Beam( idx, vecMuzzle, vecHit );
 
 	if ( pBeam )
 	{

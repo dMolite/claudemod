@@ -26,6 +26,7 @@
 #include "ev_hldm.h"
 #include "view_feel.h"
 #include "impact_fx.h"
+#include "gun_light.h"
 
 #include "r_efx.h"
 #include "event_api.h"
@@ -534,6 +535,8 @@ void EV_FireGlock1( event_args_t *args )
 
 	shell = gEngfuncs.pEventAPI->EV_FindModelIndex ("models/shell.mdl");// brass shell
 
+	GunLight_Shot( args, 190.0f, 255, 190, 110 );
+
 	if ( EV_IsLocal( idx ) )
 	{
 		EV_MuzzleFlash();
@@ -578,6 +581,8 @@ void EV_FireGlock2( event_args_t *args )
 	AngleVectors( angles, forward, right, up );
 
 	shell = gEngfuncs.pEventAPI->EV_FindModelIndex ("models/shell.mdl");// brass shell
+
+	GunLight_Shot( args, 190.0f, 255, 190, 110 );
 
 	if ( EV_IsLocal( idx ) )
 	{
@@ -634,6 +639,8 @@ void EV_FireShotGunDouble( event_args_t *args )
 
 	shell = gEngfuncs.pEventAPI->EV_FindModelIndex ("models/shotgunshell.mdl");// brass shell
 
+	GunLight_Shot( args, 330.0f, 255, 190, 110 );
+
 	if ( EV_IsLocal( idx ) )
 	{
 		// Add muzzle flash to current weapon model
@@ -688,6 +695,8 @@ void EV_FireShotGunSingle( event_args_t *args )
 	AngleVectors( angles, forward, right, up );
 
 	shell = gEngfuncs.pEventAPI->EV_FindModelIndex ("models/shotgunshell.mdl");// brass shell
+
+	GunLight_Shot( args, 270.0f, 255, 190, 110 );
 
 	if ( EV_IsLocal( idx ) )
 	{
@@ -747,6 +756,8 @@ void EV_FireMP5( event_args_t *args )
 
 	shell = gEngfuncs.pEventAPI->EV_FindModelIndex ("models/shell.mdl");// brass shell
 	
+	GunLight_Shot( args, 210.0f, 255, 190, 110 );
+
 	if ( EV_IsLocal( idx ) )
 	{
 		// Add muzzle flash to current weapon model
@@ -794,6 +805,8 @@ void EV_FireMP52( event_args_t *args )
 	idx = args->entindex;
 	VectorCopy( args->origin, origin );
 
+	GunLight_Shot( args, 160.0f, 255, 190, 110 );
+
 	if ( EV_IsLocal( idx ) )
 	{
 		gEngfuncs.pEventAPI->EV_WeaponAnimation( MP5_LAUNCH, 2 );
@@ -836,6 +849,8 @@ void EV_FirePython( event_args_t *args )
 	VectorCopy( args->velocity, velocity );
 
 	AngleVectors( angles, forward, right, up );
+
+	GunLight_Shot( args, 290.0f, 255, 200, 125 );
 
 	if ( EV_IsLocal( idx ) )
 	{
@@ -957,6 +972,8 @@ void EV_FireGauss( event_args_t *args )
 	AngleVectors( angles, forward, right, up );
 
 	VectorMA( vecSrc, 8192, forward, vecDest );
+
+	GunLight_Shot( args, 240.0f, 255, m_fPrimaryFire ? 150 : 235, m_fPrimaryFire ? 50 : 220 );
 
 	if ( EV_IsLocal( idx ) )
 	{
@@ -1414,6 +1431,8 @@ void EV_FireRpg( event_args_t *args )
 	gEngfuncs.pEventAPI->EV_PlaySound( idx, origin, CHAN_ITEM, "weapons/glauncher.wav", 0.7, ATTN_NORM, 0, PITCH_NORM );
 
 	//Only play the weapon anims if I shot it. 
+	GunLight_Shot( args, 300.0f, 255, 170, 80 );
+
 	if ( EV_IsLocal( idx ) )
 	{
 		gEngfuncs.pEventAPI->EV_WeaponAnimation( RPG_FIRE2, 1 );

@@ -16,6 +16,7 @@
 #include "Exports.h"
 
 #include "particleman.h"
+#include "gun_light.h"
 extern IParticleMan *g_pParticleMan;
 
 void Game_AddObjects( void );
@@ -349,19 +350,31 @@ void CL_DLLEXPORT HUD_StudioEvent( const struct mstudioevent_s *event, const str
 	{
 	case 5001:
 		if ( iMuzzleFlash )
+		{
 			gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[0], atoi( event->options) );
+			GunLight_Monster( entity, 0 );
+		}
 		break;
 	case 5011:
 		if ( iMuzzleFlash )
+		{
 			gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[1], atoi( event->options) );
+			GunLight_Monster( entity, 1 );
+		}
 		break;
 	case 5021:
 		if ( iMuzzleFlash )
+		{
 			gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[2], atoi( event->options) );
+			GunLight_Monster( entity, 2 );
+		}
 		break;
 	case 5031:
 		if ( iMuzzleFlash )
+		{
 			gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[3], atoi( event->options) );
+			GunLight_Monster( entity, 3 );
+		}
 		break;
 	case 5002:
 		gEngfuncs.pEfxAPI->R_SparkEffect( (float *)&entity->attachment[0], atoi( event->options), -100, 100 );

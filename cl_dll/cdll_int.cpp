@@ -54,6 +54,7 @@ TeamFortressViewport *gViewPort = NULL;
 #include "particleman.h"
 #include "gl_core.h"
 #include "impact_fx.h"
+#include "gun_light.h"
 CSysModule *g_hParticleManModule = NULL;
 IParticleMan *g_pParticleMan = NULL;
 
@@ -203,6 +204,7 @@ void CL_DLLEXPORT HUD_Init( void )
 	GLCore_Init();
 	GLPost_Init();
 	ImpactFX_Init();
+	GunLight_Init();
 	Scheme_Init();
 }
 
