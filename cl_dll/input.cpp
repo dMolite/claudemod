@@ -100,6 +100,8 @@ kbutton_t	in_moveleft;
 kbutton_t	in_moveright;
 kbutton_t	in_strafe;
 kbutton_t	in_speed;
+kbutton_t	in_walk;
+static int	s_fWalkToggle;		// switched by "togglewalk"
 kbutton_t	in_use;
 kbutton_t	in_jump;
 kbutton_t	in_attack;
@@ -444,6 +446,9 @@ void IN_MoverightUp(void)
 }
 void IN_SpeedDown(void) {KeyDown(&in_speed);}
 void IN_SpeedUp(void) {KeyUp(&in_speed);}
+void IN_WalkDown(void) {KeyDown(&in_walk);}
+void IN_WalkUp(void) {KeyUp(&in_walk);}
+void IN_ToggleWalk(void) {s_fWalkToggle = !s_fWalkToggle;}
 void IN_StrafeDown(void) {KeyDown(&in_strafe);}
 void IN_StrafeUp(void) {KeyUp(&in_strafe);}
 
@@ -611,6 +616,21 @@ int CL_SpeedKeySprints( void )
 
 /*
 ================
+CL_IsWalking
+
+Sprinting wins over walking
+================
+*/
+int CL_IsWalking( void )
+{
+	if ( in_speed.state & 1 )
+		return !CL_SpeedKeySprints();
+
+	return s_fWalkToggle || ( in_walk.state & 1 );
+}
+
+/*
+================
 CL_AdjustAngles
 
 Moves the local angle positions
@@ -711,7 +731,7 @@ void CL_DLLEXPORT CL_CreateMove ( float frametime, struct usercmd_s *cmd, int ac
 		}	
 
 		// adjust for speed key
-		if ( ( in_speed.state & 1 ) && !CL_SpeedKeySprints() )
+		if ( CL_IsWalking() )
 		{
 			cmd->forwardmove *= cl_movespeedkey->value;
 			cmd->sidemove *= cl_movespeedkey->value;
@@ -969,6 +989,9 @@ void InitInput (void)
 	gEngfuncs.pfnAddCommand ("-moveright", IN_MoverightUp);
 	gEngfuncs.pfnAddCommand ("+speed", IN_SpeedDown);
 	gEngfuncs.pfnAddCommand ("-speed", IN_SpeedUp);
+	gEngfuncs.pfnAddCommand ("+walk", IN_WalkDown);
+	gEngfuncs.pfnAddCommand ("-walk", IN_WalkUp);
+	gEngfuncs.pfnAddCommand ("togglewalk", IN_ToggleWalk);
 	gEngfuncs.pfnAddCommand ("+attack", IN_AttackDown);
 	gEngfuncs.pfnAddCommand ("-attack", IN_AttackUp);
 	gEngfuncs.pfnAddCommand ("+attack2", IN_Attack2Down);
