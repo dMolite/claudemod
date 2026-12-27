@@ -1,3 +1,34 @@
+# Nur Inhalte des SDK werden versioniert, alles andere wird ignoriert.
+# Neuer eigener Ordner im Hauptverzeichnis? Hier mit !/name/ freigeben.
+/*
+!/.gitignore
+!/.gitattributes
+!/LICENSE
+!/README.md
+!/cl_dll/
+!/common/
+!/devtools/
+!/dlls/
+!/dmc/
+!/engine/
+!/external/
+!/filecopy.bat
+!/game/
+!/game_shared/
+!/lib/
+!/linux/
+!/network/
+!/pm_shared/
+!/projects/
+!/public/
+!/ricochet/
+!/utils/
+
+# In game/ gehoeren nur diese beiden Ordner zum SDK
+/game/*
+!/game/dmc/
+!/game/ricochet/
+
 # Visual Studio
 .vs/
 *.user
