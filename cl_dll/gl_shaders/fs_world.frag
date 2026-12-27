@@ -28,17 +28,11 @@ layout(binding = 1) uniform sampler2D lightmapSampler;
 layout(binding = 2) uniform sampler2D detailSampler;
 #endif
 
-// ---------------------------------------------------------------------------
-// Claude Mod: industrial look. Change the numbers, then run gl_reloadshaders.
-// ---------------------------------------------------------------------------
-#define LOOK_ENABLED        1                           // 0 = original look
-#define LOOK_KNEE           0.65                        // bright parts are softened above this (0..0.99)
-#define LOOK_CONTRAST       0.25                        // 0 = off, 1 = strong
-#define LOOK_SHADOW_TINT    vec3( 0.90, 0.98, 1.10 )    // cool shadows, 1 1 1 = neutral
-#define LOOK_LIGHT_TINT     vec3( 1.06, 1.01, 0.92 )    // warm lights, 1 1 1 = neutral
-#define LOOK_HAZE_AMOUNT    0.20                        // most haze far away, 0 = off
-#define LOOK_HAZE_DENSITY   0.0004                      // higher = haze starts closer
-#define LOOK_HAZE_COLOR     vec3( 0.42, 0.46, 0.50 )
+// Claude Mod: light haze in the distance, the rest of this file is the original of the engine.
+// After a change: mod_reloadshaders
+#define HAZE_AMOUNT     0.20                        // most haze far away, 0 = off (original look)
+#define HAZE_DENSITY    0.0004                      // higher = haze starts closer
+#define HAZE_COLOR      vec3( 0.42, 0.46, 0.50 )
 
 void main()
 {
@@ -74,32 +68,15 @@ void main()
 
     color *= inColor;
 
-    // Claude Mod: only lightmapped surfaces. Unlit ones may be blended
-    // additively (glass, effects) and would start to glow.
-#if ( LOOK_ENABLED && ( TEXTURE_MASK & TEXTURE_ALBEDO_MASK ) && ( TEXTURE_MASK & TEXTURE_LIGHTMAP_MASK ) )
+    // Claude Mod: only lightmapped surfaces. Unlit ones may be blended additively (glass, effects)
+    // and would start to glow. Weaker in the dark. Maps with their own fog keep only that.
+#if ( ( TEXTURE_MASK & TEXTURE_ALBEDO_MASK ) && ( TEXTURE_MASK & TEXTURE_LIGHTMAP_MASK ) )
+    if ( !fogEnabled )
     {
-        const vec3 lumWeights = vec3( 0.299, 0.587, 0.114 );
-
-        // Soft shoulder instead of hard clipping
-        vec3 over = max( color.rgb - LOOK_KNEE, 0.0 ) / ( 1.0 - LOOK_KNEE );
-        vec3 c = min( color.rgb, vec3( LOOK_KNEE ) ) + ( 1.0 - LOOK_KNEE ) * ( 1.0 - exp( -over ) );
-
-        // Contrast
-        c = mix( c, c * c * ( 3.0 - 2.0 * c ), LOOK_CONTRAST );
-
-        // Cool shadows, warm lights
-        c *= mix( LOOK_SHADOW_TINT, LOOK_LIGHT_TINT, smoothstep( 0.05, 0.65, dot( c, lumWeights ) ) );
-
-        // Haze, weaker in the dark. Maps with their own fog keep only that.
-        if ( !fogEnabled )
-        {
-            float d = gl_FogFragCoord * LOOK_HAZE_DENSITY;
-            float haze = LOOK_HAZE_AMOUNT * ( 1.0 - exp( -d * d ) );
-            float lit = clamp( dot( lightmap, lumWeights ) * 2.0, 0.15, 1.0 );
-            c = mix( c, LOOK_HAZE_COLOR * lit, haze );
-        }
-
-        color.rgb = c;
+        float hazeDepth = gl_FogFragCoord * HAZE_DENSITY;
+        float haze = HAZE_AMOUNT * ( 1.0 - exp( -hazeDepth * hazeDepth ) );
+        float lit = clamp( dot( lightmap, vec3( 0.299, 0.587, 0.114 ) ) * 2.0, 0.15, 1.0 );
+        color.rgb = mix( min( color.rgb, 1.0 ), HAZE_COLOR * lit, haze );
     }
 #endif
 	
