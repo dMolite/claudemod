@@ -125,14 +125,26 @@ typedef struct hull_s
 #define PLAYER_SPRINT_MULTIPLIER 1.4	// sprinting compared to normal running
 #define PLAYER_SPRINT_STEP_SPEED 370	// from here on the steps follow each other faster
 
-// pmove->fuser1 is the slide timer in msec: above 0 = sliding, below 0 = pause until the next slide.
-// It reaches the client through clientdata_t::fuser1.
+// pmove->fuser1 is the slide and mantle timer in msec. It reaches the client through clientdata_t::fuser1.
+//	above PLAYER_MANTLE_BASE = mantling, above 0 = sliding, below 0 = pause until the next slide,
+//	below -PLAYER_SLIDE_PAUSE = pause until the next mantle, too
 #define PLAYER_SLIDE_TIME		900
 #define PLAYER_SLIDE_PAUSE		500
 #define PLAYER_SLIDE_MIN_START	340		// only faster than normal running
 #define PLAYER_SLIDE_MIN_SPEED	140		// slower than this, the slide ends
 #define PLAYER_SLIDE_SPEED		500		// speed at the start
 #define PLAYER_SLIDE_FRICTION	0.2		// part of the normal ground friction
+
+#define PLAYER_MANTLE_BASE		2000
+#define PLAYER_MANTLE_TIME		800		// gives up after this time
+#define PLAYER_MANTLE_PAUSE		300		// after giving up
+#define PLAYER_MANTLE_HEIGHT	56		// highest ledge above the feet, a jump adds 45
+#define PLAYER_MANTLE_REACH		16		// distance to the wall
+#define PLAYER_MANTLE_DEPTH		12		// free space needed on the ledge
+#define PLAYER_MANTLE_MAX_RISE	60		// not while still rising faster than this
+#define PLAYER_MANTLE_MAX_FALL	350		// not while falling faster than this
+#define PLAYER_MANTLE_UP_SPEED	190
+#define PLAYER_MANTLE_FWD_SPEED	170
 
 // double to float warning
 #pragma warning(disable : 4244)
@@ -507,7 +519,12 @@ void PM_CatagorizeTextureType( void )
 
 qboolean PM_IsSliding( void )
 {
-	return pmove->fuser1 > 0;
+	return pmove->fuser1 > 0 && pmove->fuser1 <= PLAYER_SLIDE_TIME;
+}
+
+qboolean PM_IsMantling( void )
+{
+	return pmove->fuser1 > PLAYER_MANTLE_BASE;
 }
 
 void PM_UpdateStepSound( void )
@@ -2188,6 +2205,201 @@ void PM_UpdateSlide( physent_t *pLadder )
 	pmove->PM_PlaySound( CHAN_BODY, "debris/pushbox1.wav", 0.5, ATTN_NORM, 0, 115 );
 }
 
+// Only the world and brush models can be climbed, no players, monsters or items
+qboolean PM_IsMantleSurface( pmtrace_t *ptrace )
+{
+	return ptrace->ent == 0 || ( ptrace->ent > 0 && pmove->physents[ ptrace->ent ].model != NULL );
+}
+
+/*
+=============
+PM_FindLedge
+
+Looks for a floor behind the wall in direction dir on which the player can stand. All traces use
+the player's hull, so there must be room on the whole way. Returns the height to climb, 0 = no ledge.
+=============
+*/
+float PM_FindLedge( vec3_t dir )
+{
+	pmtrace_t trace;
+	vec3_t start, end;
+	float maxheight, height, walldist;
+
+	// Wall
+	VectorMA( pmove->origin, PLAYER_MANTLE_REACH, dir, end );
+	trace = pmove->PM_PlayerTrace( pmove->origin, end, PM_NORMAL, -1 );
+	if ( trace.startsolid || trace.fraction == 1.0 || !PM_IsMantleSurface( &trace ) )
+		return 0;
+
+	walldist = trace.fraction * PLAYER_MANTLE_REACH;
+
+	// Room above the player
+	VectorCopy( pmove->origin, end );
+	end[2] += PLAYER_MANTLE_HEIGHT;
+	trace = pmove->PM_PlayerTrace( pmove->origin, end, PM_NORMAL, -1 );
+	maxheight = trace.fraction * PLAYER_MANTLE_HEIGHT;
+
+	// Lowest height at which there is room above the ledge
+	for ( height = 8; height < maxheight + 8; height += 8 )
+	{
+		VectorCopy( pmove->origin, start );
+		start[2] += min( height, maxheight );
+		VectorMA( start, walldist + PLAYER_MANTLE_DEPTH, dir, end );
+
+		trace = pmove->PM_PlayerTrace( start, end, PM_NORMAL, -1 );
+		if ( trace.startsolid || trace.fraction != 1.0 )
+			continue;
+
+		// Floor
+		VectorCopy( end, start );
+		end[2] = pmove->origin[2];
+		trace = pmove->PM_PlayerTrace( start, end, PM_NORMAL, -1 );
+		if ( trace.startsolid || trace.fraction == 1.0 || trace.plane.normal[2] < 0.7 || !PM_IsMantleSurface( &trace ) )
+			return 0;
+
+		return trace.endpos[2] - pmove->origin[2];
+	}
+
+	return 0;
+}
+
+qboolean PM_StartMantle( void )
+{
+	pmtrace_t trace;
+	vec3_t angles, dir, end;
+
+	// Holding jump and forward in the air
+	if ( !( pmove->cmd.buttons & IN_JUMP ) || pmove->cmd.forwardmove <= 0 || pmove->onground != -1 )
+		return false;
+
+	if ( pmove->velocity[2] > PLAYER_MANTLE_MAX_RISE || pmove->velocity[2] < -PLAYER_MANTLE_MAX_FALL )
+		return false;
+
+	if ( pmove->fuser1 < -PLAYER_SLIDE_PAUSE )
+		return false;
+
+	if ( atoi( pmove->PM_Info_ValueForKey( pmove->physinfo, PHYSKEY_MANTLE ) ) != 1 )
+		return false;
+
+	VectorClear( angles );
+	angles[YAW] = pmove->angles[YAW];
+	AngleVectors( angles, dir, NULL, NULL );
+
+	VectorMA( pmove->origin, PLAYER_MANTLE_REACH, dir, end );
+	trace = pmove->PM_PlayerTrace( pmove->origin, end, PM_NORMAL, -1 );
+
+	// Must look at a steep wall
+	if ( trace.startsolid || trace.fraction == 1.0 || fabs( trace.plane.normal[2] ) > 0.3 ||
+		 DotProduct( dir, trace.plane.normal ) > -0.7 )
+		return false;
+
+	// Climb straight towards the wall
+	VectorScale( trace.plane.normal, -1, dir );
+	dir[2] = 0;
+	VectorNormalize( dir );
+
+	if ( PM_FindLedge( dir ) <= 0 )
+		return false;
+
+	// The velocity keeps the direction for the next frames
+	VectorScale( dir, PLAYER_MANTLE_FWD_SPEED, pmove->velocity );
+	pmove->fuser1 = PLAYER_MANTLE_BASE + PLAYER_MANTLE_TIME;
+	pmove->flFallVelocity = 0;
+	pmove->punchangle[PITCH] = 2;
+
+	PM_PlayStepSound( STEP_LADDER, 0.6 );
+	return true;
+}
+
+/*
+=============
+PM_Mantle
+
+Pulls the player up on a ledge. Returns true if the normal movement must be skipped.
+=============
+*/
+qboolean PM_Mantle( physent_t *pLadder )
+{
+	pmtrace_t trace;
+	vec3_t dir, end;
+	float height, dist;
+
+	// Things that stop mantling or do not let it start
+	if ( pLadder || pmove->dead || pmove->waterjumptime ||
+		 pmove->waterlevel > 1 ||
+		 pmove->movetype != MOVETYPE_WALK ||
+		 pmove->usehull != 0 || pmove->bInDuck ||
+		 ( pmove->cmd.buttons & IN_DUCK ) ||
+		 ( pmove->flags & ( FL_FROZEN | FL_ONTRAIN | FL_DUCKING ) ) )
+	{
+		if ( PM_IsMantling() )
+		{
+			// Do not keep the climbing speed as an extra jump
+			pmove->fuser1 = -( PLAYER_SLIDE_PAUSE + PLAYER_MANTLE_PAUSE );
+			pmove->velocity[2] = min( pmove->velocity[2], 0.0f );
+		}
+		return false;
+	}
+
+	if ( !PM_IsMantling() && !PM_StartMantle() )
+		return false;
+
+	VectorCopy( pmove->velocity, dir );
+	dir[2] = 0;
+
+	// Up on the ledge: walk on
+	if ( pmove->onground != -1 )
+	{
+		pmove->fuser1 = 0;
+		pmove->velocity[2] = 0;
+		return false;
+	}
+
+	// Stopped by something else or not wanted any more
+	if ( VectorNormalize( dir ) < 1 || pmove->cmd.forwardmove < 0 )
+		goto giveup;
+
+	if ( !( pmove->cmd.buttons & IN_JUMP ) )
+		pmove->oldbuttons &= ~IN_JUMP;
+
+	VectorMA( pmove->origin, PLAYER_MANTLE_DEPTH, dir, end );
+	trace = pmove->PM_PlayerTrace( pmove->origin, end, PM_NORMAL, -1 );
+	if ( trace.startsolid )
+		goto giveup;
+
+	VectorScale( dir, PLAYER_MANTLE_FWD_SPEED, pmove->velocity );
+	VectorCopy( pmove->origin, end );
+
+	if ( trace.fraction == 1.0 )
+	{
+		// Nothing in the way, forward onto the ledge
+		VectorMA( end, PLAYER_MANTLE_FWD_SPEED * pmove->frametime, dir, end );
+	}
+	else
+	{
+		height = PM_FindLedge( dir );
+		if ( height <= 0 )
+			goto giveup;
+
+		dist = PLAYER_MANTLE_UP_SPEED * pmove->frametime;
+		end[2] += min( dist, height );
+		pmove->velocity[2] = PLAYER_MANTLE_UP_SPEED;
+	}
+
+	trace = pmove->PM_PlayerTrace( pmove->origin, end, PM_NORMAL, -1 );
+	if ( trace.fraction == 0 )
+		goto giveup;
+
+	VectorCopy( trace.endpos, pmove->origin );
+	PM_CheckWater();
+	return true;
+
+giveup:
+	pmove->fuser1 = -( PLAYER_SLIDE_PAUSE + PLAYER_MANTLE_PAUSE );
+	VectorClear( pmove->velocity );
+	return false;
+}
+
 void PM_LadderMove( physent_t *pLadder )
 {
 	vec3_t		ladderCenter;
@@ -3067,8 +3279,15 @@ void PM_ReduceTimers( void )
 	}
 	if ( pmove->fuser1 > 0 )
 	{
+		qboolean mantling = PM_IsMantling();
+
 		pmove->fuser1 -= pmove->cmd.msec;
-		if ( pmove->fuser1 <= 0 )
+		if ( mantling && !PM_IsMantling() )
+		{
+			pmove->fuser1 = -( PLAYER_SLIDE_PAUSE + PLAYER_MANTLE_PAUSE );
+			VectorClear( pmove->velocity );
+		}
+		else if ( pmove->fuser1 <= 0 )
 		{
 			pmove->fuser1 = -PLAYER_SLIDE_PAUSE;
 		}
@@ -3189,6 +3408,11 @@ void PM_PlayerMove ( qboolean server )
 			//  it will be set immediately again next frame if necessary
 			pmove->movetype = MOVETYPE_WALK;
 		}
+	}
+
+	if ( PM_Mantle( pLadder ) )
+	{
+		return;
 	}
 
 	// Handle movement

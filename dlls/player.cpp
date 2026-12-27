@@ -1951,9 +1951,9 @@ void CBasePlayer::UpdateStatusBar()
 #define CLIMB_PUNCH_Z			7	// how far to 'punch' client Z axis when climbing
 
 // Tell pm_shared (server and client) whether a kind of movement is allowed.
-static void SetMoveAbility( edict_t *pPlayer, const char *pszKey, const cvar_t &cvar )
+static void SetMoveAbility( edict_t *pPlayer, const char *pszKey, bool fAllowed )
 {
-	const char *pszValue = cvar.value != 0 ? "1" : "0";
+	const char *pszValue = fAllowed ? "1" : "0";
 
 	if ( strcmp( g_engfuncs.pfnGetPhysicsKeyValue( pPlayer, pszKey ), pszValue ) )
 		g_engfuncs.pfnSetPhysicsKeyValue( pPlayer, pszKey, pszValue );
@@ -1962,8 +1962,9 @@ static void SetMoveAbility( edict_t *pPlayer, const char *pszKey, const cvar_t &
 void CBasePlayer::PreThink(void)
 {
 	// Checked every frame, so it also holds after loading and changelevels
-	SetMoveAbility( edict(), PHYSKEY_SPRINT, mod_sprint );
-	SetMoveAbility( edict(), PHYSKEY_SLIDE, mod_slide );
+	SetMoveAbility( edict(), PHYSKEY_SPRINT, mod_sprint.value != 0 );
+	SetMoveAbility( edict(), PHYSKEY_SLIDE, mod_slide.value != 0 );
+	SetMoveAbility( edict(), PHYSKEY_MANTLE, mod_mantle.value != 0 && !( m_afPhysicsFlags & PFLAG_ONBARNACLE ) );
 
 	int buttonsChanged = (m_afButtonLast ^ pev->button);	// These buttons have changed this frame
 	
@@ -3030,7 +3031,7 @@ void CBasePlayer::Spawn( void )
 	pev->dmg_save		= 0;
 	pev->friction		= 1.0;
 	pev->gravity		= 1.0;
-	pev->fuser1			= 0;	// slide timer of pm_shared
+	pev->fuser1			= 0;	// slide and mantle timer of pm_shared
 	m_bitsHUDDamage		= -1;
 	m_bitsDamageType	= 0;
 	m_afPhysicsFlags	= 0;

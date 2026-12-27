@@ -46,6 +46,7 @@ cvar_t  mp_chattime = {"mp_chattime","10", FCVAR_SERVER };
 // Modern movement, passed on to pm_shared through the physics info string
 cvar_t	mod_sprint = {"mod_sprint","1", FCVAR_SERVER | FCVAR_ARCHIVE };	// 0 = the speed key walks as in the original game
 cvar_t	mod_slide = {"mod_slide","1", FCVAR_SERVER | FCVAR_ARCHIVE };	// duck while sprinting
+cvar_t	mod_mantle = {"mod_mantle","1", FCVAR_SERVER | FCVAR_ARCHIVE };	// pull up on ledges, 0 = old maps cannot be bypassed that way
 
 // Engine Cvars
 cvar_t 	*g_psv_gravity = NULL;
@@ -496,6 +497,7 @@ void GameDLLInit( void )
 
 	CVAR_REGISTER (&mod_sprint);
 	CVAR_REGISTER (&mod_slide);
+	CVAR_REGISTER (&mod_mantle);
 
 	CVAR_REGISTER( &sv_busters );
 
