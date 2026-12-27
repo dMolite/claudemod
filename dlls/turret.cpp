@@ -1016,6 +1016,7 @@ int CBaseTurret::TakeDamage(entvars_t *pevInflictor, entvars_t *pevAttacker, flo
 		flDamage /= 10.0;
 
 	pev->health -= flDamage;
+	HitMark( this, pevAttacker, flDamage );
 	if (pev->health <= 0)
 	{
 		pev->health = 0;
@@ -1210,6 +1211,7 @@ int CSentry::TakeDamage(entvars_t *pevInflictor, entvars_t *pevAttacker, float f
 	}
 
 	pev->health -= flDamage;
+	HitMark( this, pevAttacker, flDamage );
 	if (pev->health <= 0)
 	{
 		pev->health = 0;

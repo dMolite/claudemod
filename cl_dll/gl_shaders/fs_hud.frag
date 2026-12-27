@@ -8,7 +8,7 @@ uniform int u_Shape;	// see the SHAPE_ values in hud_modern.cpp
 uniform vec4 u_Rect;
 uniform vec4 u_Color;
 uniform float u_Radius;
-uniform vec2 u_Arc;		// direction (0 = up, clockwise) and half width in radians
+uniform vec2 u_Arc;		// direction (0 = up, clockwise) and half width in radians, or see hit mark
 uniform float u_Soft;	// width of the edge in pixels
 
 in vec2 v_Pixel;
@@ -239,6 +239,10 @@ void main()
 		d = abs( length( p ) - size.x * 0.5 + u_Radius ) - thick;
 		if ( a >= 1.0 )
 			d = u_Soft;
+	}
+	else if ( u_Shape == 33 )	// hit mark: four strokes, u_Arc is start and end
+	{
+		d = seg( abs( p ), vec2( u_Arc.x ), vec2( u_Arc.y ), u_Radius );
 	}
 	else if ( u_Shape > 30 )
 	{

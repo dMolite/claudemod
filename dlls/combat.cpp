@@ -29,6 +29,7 @@
 #include "animation.h"
 #include "weapons.h"
 #include "func_break.h"
+#include "player.h"
 
 extern DLL_GLOBAL Vector		g_vecAttackDir;
 extern DLL_GLOBAL int			g_iSkillLevel;
@@ -819,6 +820,24 @@ int CBaseMonster :: TakeHealth (float flHealth, int bitsDamageType)
 	return CBaseEntity::TakeHealth(flHealth, bitsDamageType);
 }
 
+//=========================================================
+// HitMark - remembers a hit for the crosshair of the attacker,
+// sent in CBasePlayer::UpdateClientData
+//=========================================================
+void HitMark( CBaseEntity *pVictim, entvars_t *pevAttacker, float flDamage, bool bHead )
+{
+	// Less is shown as no hit: bullets on a gargantua or a helmet do nothing
+	if ( flDamage < 0.5f || FNullEnt( pevAttacker ) || pevAttacker == pVictim->pev || !( pevAttacker->flags & FL_CLIENT ) )
+		return;
+
+	CBasePlayer *pPlayer = GetClassPtr( (CBasePlayer *)pevAttacker );
+	pPlayer->m_bitsHitMark |= HITMARK_HIT;
+	if ( bHead )
+		pPlayer->m_bitsHitMark |= HITMARK_HEAD;
+	if ( pVictim->pev->health <= 0 )
+		pPlayer->m_bitsHitMark |= HITMARK_KILL;
+}
+
 /*
 ============
 TakeDamage
@@ -899,6 +918,9 @@ int CBaseMonster :: TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker,
 	pev->health -= flTake;
 
 	
+	// Only bullets have a valid hit group, an explosion would use the last one
+	HitMark( this, pevAttacker, flTake, m_LastHitGroup == HITGROUP_HEAD && ( bitsDamageType & DMG_BULLET ) );
+
 	// HACKHACK Don't kill monsters in a script.  Let them break their scripts first
 	if ( m_MonsterState == MONSTERSTATE_SCRIPT )
 	{

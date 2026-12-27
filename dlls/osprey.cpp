@@ -792,6 +792,8 @@ void COsprey::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir
 	{
 		// ALERT( at_console, "%.0f\n", flDamage );
 		AddMultiDamage( pevAttacker, this, flDamage, bitsDamageType );
+		if (ptr->iHitgroup == 2 || ptr->iHitgroup == 3)	// only the engines can be destroyed
+			HitMark( this, pevAttacker, flDamage );
 	}
 	else
 	{

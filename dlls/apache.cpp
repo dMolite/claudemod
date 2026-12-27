@@ -905,7 +905,11 @@ int CApache :: TakeDamage( entvars_t* pevInflictor, entvars_t* pevAttacker, floa
 	*/
 
 	// ALERT( at_console, "%.0f\n", flDamage );
-	return CBaseEntity::TakeDamage(  pevInflictor, pevAttacker, flDamage, bitsDamageType );
+	const bool bAlive = pev->takedamage && pev->health > 0;
+	const int iResult = CBaseEntity::TakeDamage(  pevInflictor, pevAttacker, flDamage, bitsDamageType );
+	if ( bAlive )
+		HitMark( this, pevAttacker, flDamage );
+	return iResult;
 }
 
 

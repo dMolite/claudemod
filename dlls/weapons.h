@@ -389,6 +389,14 @@ extern void ClearMultiDamage(void);
 extern void ApplyMultiDamage(entvars_t* pevInflictor, entvars_t* pevAttacker );
 extern void AddMultiDamage( entvars_t *pevInflictor, CBaseEntity *pEntity, float flDamage, int bitsDamageType);
 
+// Bits of the HitMark message, same in cl_dll/hud_modern.cpp
+#define HITMARK_HIT		(1 << 0)
+#define HITMARK_HEAD	(1 << 1)
+#define HITMARK_KILL	(1 << 2)
+
+// Tells a player that they hurt something. Call after the damage was done.
+extern void HitMark( CBaseEntity *pVictim, entvars_t *pevAttacker, float flDamage, bool bHead = false );
+
 extern void DecalGunshot( TraceResult *pTrace, int iBulletType );
 extern void SpawnBlood(Vector vecSpot, int bloodColor, float flDamage);
 extern int DamageDecal( CBaseEntity *pEntity, int bitsDamageType );

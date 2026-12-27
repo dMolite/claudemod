@@ -113,6 +113,8 @@ public:
 	float				m_flFlashLightTime;	// Time until next battery draw/Recharge
 	int					m_iFlashBattery;		// Flashlight Battery Draw
 
+	int					m_bitsHitMark;		// HITMARK_ bits of this frame, not saved
+
 	int					m_afButtonLast;
 	int					m_afButtonPressed;
 	int					m_afButtonReleased;

@@ -162,6 +162,7 @@ int gmsgShowGameTitle = 0;
 int gmsgCurWeapon = 0;
 int gmsgHealth = 0;
 int gmsgDamage = 0;
+int gmsgHitMark = 0;
 int gmsgBattery = 0;
 int gmsgTrain = 0;
 int gmsgLogo = 0;
@@ -207,6 +208,7 @@ void LinkUserMessages( void )
 	gmsgFlashBattery = REG_USER_MSG("FlashBat", 1);
 	gmsgHealth = REG_USER_MSG( "Health", 1 );
 	gmsgDamage = REG_USER_MSG( "Damage", 12 );
+	gmsgHitMark = REG_USER_MSG( "HitMark", 1 );
 	gmsgBattery = REG_USER_MSG( "Battery", 2);
 	gmsgTrain = REG_USER_MSG( "Train", 1);
 	//gmsgHudText = REG_USER_MSG( "HudTextPro", -1 );
@@ -4222,6 +4224,15 @@ void CBasePlayer :: UpdateClientData( void )
 		
 		// Clear off non-time-based damage indicators
 		m_bitsDamageType &= DMG_TIMEBASED;
+	}
+
+	// One message for all pellets and victims of this frame
+	if ( m_bitsHitMark )
+	{
+		MESSAGE_BEGIN( MSG_ONE, gmsgHitMark, NULL, pev );
+			WRITE_BYTE( m_bitsHitMark );
+		MESSAGE_END();
+		m_bitsHitMark = 0;
 	}
 
 	// Update Flashlight

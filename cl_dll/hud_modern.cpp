@@ -16,6 +16,7 @@
 #include "cl_util.h"
 #include "gl_core.h"
 #include "hud_image.h"
+#include "parsemsg.h"
 #include "hud_modern.h"
 
 // Clip size and ammo symbol of a weapon, see hl_weapons.cpp
@@ -64,7 +65,15 @@ int HUD_GetWeaponAmmoIcon( int iId );
 
 // Shapes in fs_hud.frag
 enum { SHAPE_TEXT = 0, SHAPE_BOX, SHAPE_CROSS, SHAPE_SHIELD, SHAPE_AMMO, // SHAPE_AMMO + ammoicon_t
-	SHAPE_DAMAGE = 20, SHAPE_ARC = 30, SHAPE_FLASHLIGHT, SHAPE_FLASHLIGHT_ON };
+	SHAPE_DAMAGE = 20, SHAPE_ARC = 30, SHAPE_FLASHLIGHT, SHAPE_FLASHLIGHT_ON, SHAPE_HITMARK };
+
+// Bits of the HitMark message, same in dlls/weapons.h
+#define HITMARK_HIT		(1 << 0)
+#define HITMARK_HEAD	(1 << 1)
+#define HITMARK_KILL	(1 << 2)
+
+#define HITMARK_TIME		0.25f	// seconds
+#define HITMARK_TIME_KILL	0.55f
 
 struct color_t { float r, g, b; };
 static const color_t COLOR_NORMAL	= { 1.00f, 0.69f, 0.16f };
@@ -121,6 +130,7 @@ struct bar_t
 
 static cvar_t	*mod_hud = NULL;
 static cvar_t	*mod_hud_scale = NULL;
+static cvar_t	*mod_hitmark = NULL;
 
 static int		s_iGeneration = 0;
 static int		s_iReload = 0;
@@ -155,12 +165,31 @@ static bool		s_bFlashlight, s_bFlashlightOn;
 static int		s_iBattery;
 static float	s_flFlashlight = 0.0f;	// 0-1, hidden while it is off and full
 
+static int		s_bitsHitMark = 0;
+static float	s_flHitMark = 0.0f;		// 1 = new, 0 = gone
+
 static bar_t	s_HealthBar, s_ArmorBar, s_ClipBar;
 static int		s_iLastWeapon = -1;
 static int		s_iSeenClip = 0;	// largest clip seen, if the weapon does not tell
 
+static int MsgFunc_HitMark( const char *pszName, int iSize, void *pbuf )
+{
+	BEGIN_READ( pbuf, iSize );
+	const int bits = READ_BYTE();
+
+	// A normal hit on someone else does not hide a kill that was just shown
+	if ( !( s_bitsHitMark & HITMARK_KILL ) || ( bits & HITMARK_KILL ) || s_flHitMark < 0.5f )
+	{
+		s_bitsHitMark = bits;
+		s_flHitMark = 1.0f;
+	}
+	return 1;
+}
+
 void ModernHud_Init( void )
 {
+	mod_hitmark = CVAR_CREATE( "mod_hitmark", "1", FCVAR_ARCHIVE );
+	gEngfuncs.pfnHookUserMsg( "HitMark", MsgFunc_HitMark );
 	mod_hud = CVAR_CREATE( "mod_hud", "1", FCVAR_ARCHIVE );
 	mod_hud_scale = CVAR_CREATE( "mod_hud_scale", "1", FCVAR_ARCHIVE );
 }
@@ -173,6 +202,7 @@ void ModernHud_VidInit( void )
 	s_iNumWeapons = s_iNumPickups = s_iNumDamage = 0;
 	s_flFlashlight = 0.0f;
 	ModernHud_ClearPain();
+	s_flHitMark = 0.0f;
 	s_iLastWeapon = -1;
 }
 
@@ -843,6 +873,27 @@ static void DrawPain( float flCenterX, float flCenterY, float dt )
 	}
 }
 
+static void DrawHitMark( float flCenterX, float flCenterY, float dt )
+{
+	const bool bKill = ( s_bitsHitMark & HITMARK_KILL ) != 0;
+	const bool bHead = ( s_bitsHitMark & HITMARK_HEAD ) != 0;
+	const color_t &color = bKill ? COLOR_LOW : bHead ? COLOR_NORMAL : COLOR_LOSS;
+
+	// Jumps outwards at the start and comes back
+	const float flPop = s_flHitMark * s_flHitMark * s_flHitMark;
+	const float flStart = S( 9 ) + flPop * S( bKill ? 8 : 4 );
+	const float flEnd = flStart + S( bKill ? 13 : bHead ? 11 : 8 );
+	const float flThick = max( 0.8f, s_flScale * ( bKill || bHead ? 1.5f : 1.1f ) );
+	const float flAlpha = min( s_flHitMark * 2.0f, 1.0f );
+	const float flSize = flEnd + S( 4 );
+
+	glUniform2f( glGetUniformLocation( s_iProgram, "u_Arc" ), flStart, flEnd );
+	DrawShape( SHAPE_HITMARK, flCenterX - flSize, flCenterY - flSize, flSize * 2.0f, flSize * 2.0f, COLOR_SHADOW, 0.5f * flAlpha, flThick + max( 1.0f, S( 1 ) ), 2.0f );
+	DrawShape( SHAPE_HITMARK, flCenterX - flSize, flCenterY - flSize, flSize * 2.0f, flSize * 2.0f, color, flAlpha, flThick );
+
+	s_flHitMark = max( 0.0f, s_flHitMark - dt / ( bKill ? HITMARK_TIME_KILL : HITMARK_TIME ) );
+}
+
 static void DrawFlashlight( float flRight, float dt )
 {
 	const bool bVisible = s_bFlashlightOn || s_iBattery < 99;
@@ -873,7 +924,12 @@ void ModernHud_Draw( void )
 	if ( !s_bMenu )
 		s_flMenuOpen = 0.0f;
 
-	if ( ( s_bHealth || s_bArmor || s_bAmmo || s_bMenu || s_iNumPickups || s_iNumDamage || s_bPain || s_bFlashlight ) && ModernHud_Active() )
+	const bool bHitMark = s_flHitMark > 0.0f && mod_hitmark->value && gHUD.m_pCvarDraw->value && !gHUD.m_iIntermission
+		&& !( gHUD.m_iHideHUDDisplay & HIDEHUD_ALL );
+	if ( !bHitMark )
+		s_flHitMark = 0.0f;
+
+	if ( ( bHitMark || s_bHealth || s_bArmor || s_bAmmo || s_bMenu || s_iNumPickups || s_iNumDamage || s_bPain || s_bFlashlight ) && ModernHud_Active() )
 	{
 		CGLStateGuard guard;
 
@@ -917,6 +973,8 @@ void ModernHud_Draw( void )
 			const float flBottom = viewport[3] - S( MARGIN_Y );
 			if ( s_bPain )
 				DrawPain( viewport[2] * 0.5f, viewport[3] * 0.5f, dt );
+			if ( bHitMark )
+				DrawHitMark( viewport[2] * 0.5f, viewport[3] * 0.5f, dt );
 			DrawDamage( (float)viewport[3] );
 			if ( s_bFlashlight )
 				DrawFlashlight( viewport[2] - S( MARGIN_X ), dt );

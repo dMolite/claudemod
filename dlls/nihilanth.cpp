@@ -1246,6 +1246,7 @@ int CNihilanth :: TakeDamage( entvars_t* pevInflictor, entvars_t* pevAttacker, f
 	PainSound( );
 
 	pev->health -= flDamage;
+	HitMark( this, pevAttacker, flDamage );
 	return 0;
 }
 

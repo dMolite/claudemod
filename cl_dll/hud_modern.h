@@ -54,7 +54,7 @@ struct hudpickup_t
 
 #ifdef _WIN32
 
-// Registers mod_hud and mod_hud_scale
+// Registers mod_hud, mod_hud_scale, mod_hitmark and the HitMark message
 void ModernHud_Init( void );
 
 // Forgets old values, call from HUD_VidInit

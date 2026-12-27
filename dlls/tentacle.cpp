@@ -993,6 +993,7 @@ int CTentacle::TakeDamage( entvars_t* pevInflictor, entvars_t* pevAttacker, floa
 	{
 		pev->health -= flDamage;
 	}
+	HitMark( this, pevAttacker, flDamage );
 	return 1;
 }
 
