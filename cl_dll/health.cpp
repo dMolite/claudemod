@@ -25,6 +25,7 @@
 #include "hud.h"
 #include "cl_util.h"
 #include "hud_modern.h"
+#include "screen_fx.h"
 #include "parsemsg.h"
 #include <string.h>
 
@@ -104,6 +105,7 @@ int CHudHealth:: MsgFunc_Health(const char *pszName,  int iSize, void *pbuf )
 	// TODO: update local health data
 	BEGIN_READ( pbuf, iSize );
 	int x = READ_BYTE();
+	ScreenFX_Health( x );
 
 	m_iFlags |= HUD_ACTIVE;
 
@@ -132,6 +134,7 @@ int CHudHealth:: MsgFunc_Damage(const char *pszName,  int iSize, void *pbuf )
 		vecFrom[i] = READ_COORD();
 
 	UpdateTiles(gHUD.m_flTime, bitsDamage);
+	ScreenFX_Damage( armor, damageTaken, bitsDamage );
 
 	// Actually took damage?
 	if ( damageTaken > 0 || armor > 0 )

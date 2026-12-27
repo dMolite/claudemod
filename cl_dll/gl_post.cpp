@@ -4,7 +4,7 @@
 //
 // 1. Copy the engine's picture into a texture (resolves MSAA)
 // 2. Bloom: keep the bright parts, shrink them step by step, add them up again
-// 3. Composite: water waves, sharpening, bloom, colour correction and vignette back into the picture
+// 3. Composite: water waves, hits, death, sharpening, bloom, colour correction and vignette back into the picture
 //
 //=============================================================================
 #ifdef _WIN32
@@ -316,6 +316,7 @@ void GLPost_Draw( void )
 	const screenfx_t &fx = ScreenFX_Get();
 	glUniform2f( glGetUniformLocation( s_iComposite, "u_Texel" ), 1.0f / s_Scene.iWidth, 1.0f / s_Scene.iHeight );
 	glUniform1f( glGetUniformLocation( s_iComposite, "u_Sharpen" ), fx.flSharpen );
+	glUniform4f( glGetUniformLocation( s_iComposite, "u_Body" ), fx.flPain, fx.flShift, fx.flWeak, fx.flDeath );
 	glUniform1f( glGetUniformLocation( s_iComposite, "u_Water" ), fx.flWater );
 	glUniform3fv( glGetUniformLocation( s_iComposite, "u_WaterTint" ), 1, fx.vecTint );
 	glUniform4fv( glGetUniformLocation( s_iComposite, "u_WavePhase" ), 1, fx.flPhase );

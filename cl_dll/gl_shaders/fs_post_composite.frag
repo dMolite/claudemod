@@ -1,6 +1,6 @@
 #version 130
 
-// Claude Mod: Last step: waves under water, sharpening, bloom, colour correction and vignette, written back to the picture
+// Claude Mod: Last step: waves under water, hits, death, sharpening, bloom, colour correction and vignette, written back to the picture
 // After a change: mod_reloadshaders
 
 uniform sampler2D u_Scene;
@@ -15,9 +15,12 @@ uniform float u_Sharpen;	// 0 to 1
 uniform float u_Water;		// 0 to 2
 uniform vec3 u_WaterTint;
 uniform vec4 u_WavePhase;
+uniform vec4 u_Body;		// hit, shift of colours, little health, death: 0 to 2
 
 #define WAVE_SIZE		0.009	// longest shift in picture heights
 #define EDGE_BLUR		0.006	// radius in the corners, in picture heights
+#define COLOR_SHIFT		0.007	// colours drift apart in the corners after a hit, part of the picture
+#define DEATH_BLUR		0.9		// part of EDGE_BLUR, everywhere
 
 in vec2 v_UV;
 out vec4 color;
@@ -78,11 +81,24 @@ void main()
 		blur = min( u_Water, 1.0 ) * smoothstep( 0.25, 0.9, dist );
 	}
 
+	blur = max( blur, DEATH_BLUR * min( u_Body.w, 1.0 ) );
+
 	vec3 c = texture( u_Scene, uv ).rgb;
 	if ( u_Sharpen > 0.0 )
 		c = Sharpen( c, uv, u_Sharpen * ( 1.0 - blur ) );
 	if ( blur > 0.0 )
 		c = mix( c, Blur( uv, EDGE_BLUR * blur ), min( blur * 4.0, 1.0 ) );
+
+	float edge = smoothstep( 0.2, 1.0, dist );
+	if ( u_Body.y > 0.0 )
+	{
+		// Only towards the centre, so nothing comes from outside of the picture.
+		// Adds the difference: starts softly also with sharpening.
+		vec2 drift = ( 0.5 - uv ) * ( 2.0 * COLOR_SHIFT * u_Body.y * edge );
+		vec3 plain = texture( u_Scene, uv ).rgb;
+		c.r = clamp( c.r + texture( u_Scene, uv + drift * 2.0 ).r - plain.r, 0.0, 1.0 );
+		c.g = clamp( c.g + texture( u_Scene, uv + drift ).g - plain.g, 0.0, 1.0 );
+	}
 
 	// Screen blend, does not burn out
 	vec3 bloom = clamp( texture( u_Bloom, uv ).rgb * u_BloomAmount, 0.0, 1.0 );
@@ -93,6 +109,18 @@ void main()
 	c = ( c - 0.4 ) * u_Grade.y + 0.4;
 	c = mix( vec3( dot( c, vec3( 0.299, 0.587, 0.114 ) ) ), c, u_Grade.z );
 	c *= vec3( 1.0 + 0.15 * u_Grade.w, 1.0, 1.0 - 0.15 * u_Grade.w );
+
+	if ( u_Body.x + u_Body.y + u_Body.z + u_Body.w > 0.0 )
+	{
+		vec4 body = min( u_Body * vec4( 0.55, 0.12, 0.30, 0.90 ), vec4( 0.9, 0.3, 0.6, 1.0 ) );
+
+		// Grey first, so the red of a hit stays visible with little health
+		float gray = max( body.z * ( 0.5 + 0.5 * edge ), body.w );
+		c = mix( c, vec3( dot( c, vec3( 0.299, 0.587, 0.114 ) ) ), gray );
+		c *= mix( vec3( 1.0 ), vec3( 0.80, 0.25, 0.20 ), body.x * edge );
+		c *= ( 1.0 - body.y * edge ) * ( 1.0 - body.z * edge );
+		c *= 1.0 - body.w * ( 0.45 + 0.35 * edge );
+	}
 
 	c *= 1.0 - u_Vignette.x * smoothstep( u_Vignette.y, 1.0, dist );
 
