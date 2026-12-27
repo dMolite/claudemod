@@ -493,6 +493,9 @@
     <None Include="..\..\cl_dll\gl_shaders\fs_hud.frag">
       <Filter>Shader Files</Filter>
     </None>
+    <None Include="..\..\cl_dll\gl_shaders\fs_model.frag">
+      <Filter>Shader Files</Filter>
+    </None>
     <None Include="..\..\cl_dll\gl_shaders\fs_post_bright.frag">
       <Filter>Shader Files</Filter>
     </None>
@@ -509,6 +512,9 @@
       <Filter>Shader Files</Filter>
     </None>
     <None Include="..\..\cl_dll\gl_shaders\vs_hud.vert">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="..\..\cl_dll\gl_shaders\vs_model.vert">
       <Filter>Shader Files</Filter>
     </None>
     <None Include="..\..\cl_dll\gl_shaders\vs_post.vert">

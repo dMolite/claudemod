@@ -256,12 +256,14 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\cl_dll\gl_shaders\fs_hud.frag" />
+    <None Include="..\..\cl_dll\gl_shaders\fs_model.frag" />
     <None Include="..\..\cl_dll\gl_shaders\fs_post_bright.frag" />
     <None Include="..\..\cl_dll\gl_shaders\fs_post_composite.frag" />
     <None Include="..\..\cl_dll\gl_shaders\fs_post_down.frag" />
     <None Include="..\..\cl_dll\gl_shaders\fs_post_up.frag" />
     <None Include="..\..\cl_dll\gl_shaders\fs_world.frag" />
     <None Include="..\..\cl_dll\gl_shaders\vs_hud.vert" />
+    <None Include="..\..\cl_dll\gl_shaders\vs_model.vert" />
     <None Include="..\..\cl_dll\gl_shaders\vs_post.vert" />
     <None Include="..\..\cl_dll\gl_shaders\vs_world.vert" />
   </ItemGroup>

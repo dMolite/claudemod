@@ -15,6 +15,8 @@
 #include "cl_entity.h"
 #include "ref_params.h"
 #include "event_api.h"
+#include "dlight.h"
+#include "r_efx.h"
 #include "pm_defs.h"
 #include "Exports.h"
 #include "gl_core.h"
@@ -55,7 +57,6 @@ static int		s_iReload = 0;
 static float	s_flNextCheck = 0.0f;
 
 static bool		s_bLampOn = false;		// switched on by the player
-static bool		s_bActive = false;		// our light replaces that of the engine
 static float	s_flBrightness = 0.0f;	// this frame, 0 = no light
 static vec3_t	s_vecLamp, s_vecLampDir;	// in the world
 static float	s_flBounce = 0.0f;
@@ -72,10 +73,9 @@ void WorldLight_VidInit( void )
 	s_flNextCheck = 0.0f;
 }
 
-int WorldLight_PlayerEffects( int iEffects )
+void WorldLight_PlayerEffects( int iEffects )
 {
 	s_bLampOn = ( iEffects & EF_DIMLIGHT ) != 0;
-	return s_bActive ? ( iEffects & ~EF_DIMLIGHT ) : iEffects;
 }
 
 //-----------------------------------------------------------------------------
@@ -147,9 +147,22 @@ static void WorldLight_PlaceLamp( const struct ref_params_s *pparams )
 		s_flBounce = BOUNCE_AMOUNT * ( 1.0f - tr->fraction ) * ( 1.0f - tr->fraction );
 }
 
+//-----------------------------------------------------------------------------
+// The engine makes its own light for the lamp in every frame, no matter what
+// HUD_ProcessPlayerState does with EF_DIMLIGHT. It lights walls and whole models.
+// Its key is the number of the player: the same key gives the same light again,
+// cleared, and we let it end at once.
+//-----------------------------------------------------------------------------
+static void WorldLight_StopEngineLamp( void )
+{
+	cl_entity_t *player = gEngfuncs.GetLocalPlayer();
+	dlight_t *dl = player ? gEngfuncs.pEfxAPI->CL_AllocDlight( player->index ) : NULL;
+	if ( dl )
+		dl->die = 0.0f;
+}
+
 void WorldLight_Update( const struct ref_params_s *pparams )
 {
-	s_bActive = false;
 	s_flBrightness = 0.0f;
 
 	if ( !GLCore_Ready() || !GLEW_VERSION_3_1 )
@@ -166,16 +179,17 @@ void WorldLight_Update( const struct ref_params_s *pparams )
 		glGenBuffers( 1, &s_iBuffer );
 	}
 
-	s_bActive = mod_flashlight->value > 0.0f && WorldLight_ShaderActive();
+	const bool bActive = mod_flashlight->value > 0.0f && WorldLight_ShaderActive();
 
 	// The buffer always stays bound, the shader must never read an empty place
 	lampdata_t data;
 	memset( &data, 0, sizeof( data ) );
 
-	if ( s_bActive && s_bLampOn && !pparams->spectator && !g_iUser1 && !pparams->intermission )
+	if ( bActive && s_bLampOn && !pparams->spectator && !g_iUser1 && !pparams->intermission )
 	{
 		s_flBrightness = LAMP_BRIGHTNESS * min( mod_flashlight->value, 3.0f );
 		WorldLight_PlaceLamp( pparams );
+		WorldLight_StopEngineLamp();
 
 		// World to eye space of OpenGL: x right, y up, z backwards
 		vec3_t forward, right, up, vecLocal;
@@ -203,7 +217,88 @@ void WorldLight_Update( const struct ref_params_s *pparams )
 }
 
 //-----------------------------------------------------------------------------
-// Models: the engine lights a model as a whole with one direction and colour
+// Models per pixel: own shader while the engine draws them
+//-----------------------------------------------------------------------------
+static GLuint	s_iModelProgram = 0;
+static GLint	s_iModelFog = -1;
+static int		s_iModelGeneration = 0;
+static int		s_iModelReload = 0;
+static GLint	s_iEngineProgram = 0;
+static bool		s_bModelBound = false;
+
+// Loads again after mod_reloadshaders. A broken file keeps the last working version.
+static void WorldLight_LoadModelProgram( void )
+{
+	const bool bNewContext = s_iModelGeneration != GLCore_Generation();
+	if ( !bNewContext && s_iModelReload == GLCore_ReloadCount() )
+		return;
+
+	if ( bNewContext )
+		s_iModelProgram = 0;
+	s_iModelGeneration = GLCore_Generation();
+	s_iModelReload = GLCore_ReloadCount();
+
+	const GLuint iNew = GLCore_LoadProgram( "gl_shaders/vs_model.vert", "gl_shaders/fs_model.frag" );
+	if ( !iNew )
+		return;
+
+	const GLuint iBlock = glGetUniformBlockIndex( iNew, "ModModelLight" );
+	if ( iBlock == GL_INVALID_INDEX )
+	{
+		gEngfuncs.Con_Printf( "Shader gl_shaders/fs_model.frag: block ModModelLight is missing\n" );
+		glDeleteProgram( iNew );
+		return;
+	}
+	glUniformBlockBinding( iNew, iBlock, WORLD_LIGHT_BINDING );
+
+	glDeleteProgram( s_iModelProgram );
+	s_iModelProgram = iNew;
+	s_iModelFog = glGetUniformLocation( iNew, "u_FogMode" );	// u_Texture stays 0, the first unit
+}
+
+// The weapon is right next to the lamp, the cone would only burn it out.
+// Glowing models do not reflect light.
+static bool WorldLight_PerPixel( const struct cl_entity_s *entity, int iRenderMode )
+{
+	if ( s_flBrightness <= 0.0f || !entity || entity == gEngfuncs.GetViewModel() )
+		return false;
+
+	if ( iRenderMode != kRenderNormal && iRenderMode != kRenderTransTexture && iRenderMode != kRenderTransAlpha )
+		return false;
+
+	WorldLight_LoadModelProgram();
+	return s_iModelProgram != 0;
+}
+
+void WorldLight_BeginModel( const struct cl_entity_s *entity, int iRenderMode )
+{
+	s_bModelBound = WorldLight_PerPixel( entity, iRenderMode );
+	if ( !s_bModelBound )
+		return;
+
+	int iFog = 0;
+	if ( glIsEnabled( GL_FOG ) )
+	{
+		GLint iMode = GL_LINEAR;
+		glGetIntegerv( GL_FOG_MODE, &iMode );
+		iFog = ( iMode == GL_EXP ) ? 2 : ( iMode == GL_EXP2 ) ? 3 : 1;
+	}
+
+	glGetIntegerv( GL_CURRENT_PROGRAM, &s_iEngineProgram );
+	glUseProgram( s_iModelProgram );
+	glUniform1i( s_iModelFog, iFog );
+}
+
+void WorldLight_EndModel( void )
+{
+	if ( s_bModelBound )
+		glUseProgram( s_iEngineProgram );
+	s_bModelBound = false;
+}
+
+//-----------------------------------------------------------------------------
+// Models as a whole, with one direction and colour: the weapon, and all
+// models if the shader for them does not work
 //-----------------------------------------------------------------------------
 
 // Same formula as in gl_shaders/fs_world.frag. flRadius makes the cone wider,
@@ -234,7 +329,7 @@ static float WorldLight_At( const float *point, float flRadius )
 
 void WorldLight_Model( const struct cl_entity_s *entity, struct alight_s *plight )
 {
-	if ( s_flBrightness <= 0.0f || !entity )
+	if ( s_flBrightness <= 0.0f || !entity || WorldLight_PerPixel( entity, entity->curstate.rendermode ) )
 		return;
 
 	float flLight = 0.0f;

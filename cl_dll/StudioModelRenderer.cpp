@@ -2081,7 +2081,9 @@ void CStudioModelRenderer::StudioRenderFinal_Hardware( void )
 			}
 
 			IEngineStudio.GL_SetRenderMode( rendermode );
+			WorldLight_BeginModel( m_pCurrentEntity, rendermode );
 			IEngineStudio.StudioDrawPoints();
+			WorldLight_EndModel();
 			IEngineStudio.GL_StudioDrawShadow();
 		}
 	}
