@@ -16,8 +16,7 @@
 #include "r_efx.h"
 #include "impact_fx.h"
 
-#include <new>
-#include "particleman.h" // last, removes the min and max macros
+#include "mod_particle.h" // last, removes the min and max macros
 
 #define IMPACT_MAXAMOUNT	3.0f	// limit of mod_impacts
 #define IMPACT_OFFSET		1.0f	// start in front of the wall
@@ -29,27 +28,6 @@
 #define IMPACT_FAR			3500.0f	// nothing to see behind this
 #define IMPACT_BEHIND		300.0f	// not drawn behind the player from here on
 #define IMPACT_MINLIGHT		0.25f	// dust and chips never get darker than this
-
-struct impact_t
-{
-	char	chTexture;
-
-	// Dust cloud
-	int		iDust;
-	float	flDustSize;		// final size in units
-	float	flDustAlpha;	// 0-255
-	byte	DustColor[3];
-
-	// Chips and splinters
-	int		iChips;
-	int		iChipFrame;		// 0 = chunky shapes, 2 = long shapes
-	float	flChipSize;
-	byte	ChipColor[3];
-
-	// Sparks
-	int		iSparks;
-	byte	SparkColor[3];
-};
 
 // The first line is used for everything not listed
 static const impact_t s_Impacts[] =
@@ -89,164 +67,20 @@ static model_s	*s_pDust = NULL;
 static model_s	*s_pChip = NULL;
 static model_s	*s_pSpark = NULL;
 static model_s	*s_pGlow = NULL;
-static bool		s_bUpdated = false;
 
 static float Rnd( float flMin, float flMax )
 {
-	return gEngfuncs.pfnRandomFloat( flMin, flMax );
+	return ModParticle_Random( flMin, flMax );
 }
 
-//-----------------------------------------------------------------------------
-// One particle. The size grows from start to end, brightness fades out.
-//-----------------------------------------------------------------------------
-class CImpactParticle : public CBaseParticle
+static CModParticle *NewParticle( model_s *pSprite, const Vector &org, const Vector &vel, float flSize, float flEndSize, float flBrightness, float flLife, float flFadeStart )
 {
-public:
-	// Particleman returns NULL when it is full, without noexcept that crashes
-	void *operator new( size_t size ) noexcept
-	{
-		void *pBlock = g_pParticleMan->RequestNewMemBlock( (int)size );
-		if ( pBlock )
-			memset( pBlock, 0, size ); // blocks are reused and not cleared
-		return pBlock;
-	}
-	void operator delete( void * ) {} // memory belongs to Particleman
-
-	virtual void Think( float time )
-	{
-		const float flNow = gEngfuncs.GetClientTime();
-		const float flAge = ( flNow - m_flBorn ) / m_flLife;
-		const float dt = flNow - m_flLastThink;
-		m_flLastThink = flNow;
-
-		if ( flAge >= 1.0f || flAge < 0.0f )
-		{
-			Die();
-			return;
-		}
-
-		if ( m_flDrag > 0.0f && dt > 0.0f )
-			m_vVelocity = m_vVelocity * expf( -m_flDrag * dt );
-
-		// Grows fast, then slower
-		m_flSize = m_flStartSize + ( m_flEndSize - m_flStartSize ) * ( 1.0f - ( 1.0f - flAge ) * ( 1.0f - flAge ) );
-		m_flBrightness = m_flStartBrightness * ( flAge < m_flFadeStart ? 1.0f : ( 1.0f - flAge ) / ( 1.0f - m_flFadeStart ) );
-
-		CBaseParticle::Think( time );
-	}
-
-	virtual void Draw( void )
-	{
-		if ( m_flStreak <= 0.0f )
-		{
-			CBaseParticle::Draw();
-			return;
-		}
-
-		// Streak along the direction of flight, turned towards the eye
-		Vector vecTail = m_vVelocity * -m_flStreak;
-		const float flLength = vecTail.Length();
-		if ( flLength < m_flSize )
-			vecTail = flLength > 0.01f ? vecTail * ( m_flSize / flLength ) : Vector( 0.0f, 0.0f, -m_flSize );
-
-		Vector vecSide = CrossProduct( vecTail, m_vOrigin - v_origin );
-		if ( vecSide.Length() < 0.01f )
-			return;
-		vecSide = vecSide.Normalize() * ( m_flSize * 0.5f );
-
-		triangleapi_t *pTri = gEngfuncs.pTriAPI;
-		if ( !pTri->SpriteTexture( m_pTexture, 0 ) )
-			return;
-
-		Vector v[4] = { m_vOrigin - vecSide, m_vOrigin + vecSide, m_vOrigin + vecTail + vecSide, m_vOrigin + vecTail - vecSide };
-		static const float uv[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
-
-		pTri->RenderMode( kRenderTransAdd );
-		pTri->CullFace( TRI_NONE );
-		pTri->Color4f( m_vColor.x / 255.0f, m_vColor.y / 255.0f, m_vColor.z / 255.0f, m_flBrightness / 255.0f );
-		pTri->Begin( TRI_QUADS );
-		for ( int i = 0; i < 4; i++ )
-		{
-			pTri->TexCoord2f( uv[i][0], uv[i][1] );
-			pTri->Vertex3f( v[i].x, v[i].y, v[i].z );
-		}
-		pTri->End();
-		pTri->CullFace( TRI_FRONT );
-		pTri->RenderMode( kRenderNormal );
-	}
-
-	void SetLife( float flLife, float flFadeStart )
-	{
-		m_flBorn = m_flLastThink = gEngfuncs.GetClientTime();
-		m_flLife = flLife;
-		m_flFadeStart = flFadeStart;
-		m_flDieTime = m_flBorn + flLife;
-	}
-
-	float	m_flBorn;
-	float	m_flLife;
-	float	m_flFadeStart;			// part of the life before fading
-	float	m_flLastThink;
-	float	m_flStartSize;
-	float	m_flEndSize;
-	float	m_flStartBrightness;
-	float	m_flDrag;				// air resistance per second
-	float	m_flStreak;				// 0 = normal sprite, else length in seconds of flight
-};
-
-static CImpactParticle *NewParticle( model_s *pSprite, const Vector &org, const Vector &vel, float flSize, float flEndSize, float flBrightness, float flLife, float flFadeStart )
-{
-	CImpactParticle *p = new CImpactParticle;
-	if ( !p )
-		return NULL;
-
-	p->InitializeSprite( org, Vector( 0, 0, 0 ), pSprite, flSize, flBrightness );
-	p->SetLife( flLife, flFadeStart );
-	p->m_flStartSize = flSize;
-	p->m_flEndSize = flEndSize;
-	p->m_flStartBrightness = flBrightness;
-	p->m_vVelocity = vel;
-	p->m_flDrag = 0.0f;
-	p->m_flStreak = 0.0f;
-	p->m_flGravity = 0.0f;
-	p->m_iRendermode = kRenderTransAlpha;
-	strncpy( p->m_szClassname, "impact", sizeof( p->m_szClassname ) );
-	p->SetLightFlag( LIGHT_NONE );
-	p->SetCullFlag( CULL_FRUSTUM_SPHERE );
-	return p;
-}
-
-//-----------------------------------------------------------------------------
-// Random direction around the normal, 0 = straight, 1 = flat along the wall
-//-----------------------------------------------------------------------------
-static Vector Scatter( const Vector &normal, float flSpread )
-{
-	Vector dir( normal.x + Rnd( -flSpread, flSpread ), normal.y + Rnd( -flSpread, flSpread ), normal.z + Rnd( -flSpread, flSpread ) );
-	const float flOut = DotProduct( dir, normal );
-	if ( flOut < 0.1f )
-		dir = dir + normal * ( 0.1f - flOut );
-	return dir.Normalize();
+	return ModParticle_New( "impact", pSprite, org, vel, flSize, flEndSize, flBrightness, flLife, flFadeStart );
 }
 
 void ImpactFX_Init( void )
 {
 	mod_impacts = CVAR_CREATE( "mod_impacts", "1", FCVAR_ARCHIVE );
-}
-
-static model_s *LoadImpactSprite( const char *pszFile )
-{
-	// Ask for the file first, the engine may not like missing sprites
-	int iLength = 0;
-	byte *pFile = gEngfuncs.COM_LoadFile( (char *)pszFile, 5, &iLength );
-	if ( !pFile )
-	{
-		gEngfuncs.Con_Printf( "mod_impacts: %s not found\n", pszFile );
-		return NULL;
-	}
-	gEngfuncs.COM_FreeFile( pFile );
-
-	HSPRITE hSprite = gEngfuncs.pfnSPR_Load( pszFile );
-	return hSprite ? (model_s *)gEngfuncs.GetSpritePointer( hSprite ) : NULL;
 }
 
 void ImpactFX_VidInit( void )
@@ -255,26 +89,25 @@ void ImpactFX_VidInit( void )
 	s_flBudget = IMPACT_BURST;
 	s_flBudgetTime = 0.0f;
 
-	s_pDust = LoadImpactSprite( "sprites/mod_dust.spr" );
-	s_pChip = LoadImpactSprite( "sprites/mod_chip.spr" );
-	s_pSpark = LoadImpactSprite( "sprites/mod_spark.spr" );
-	s_pGlow = LoadImpactSprite( "sprites/mod_glow.spr" );
+	s_pDust = ModParticle_LoadSprite( "sprites/mod_dust.spr" );
+	s_pChip = ModParticle_LoadSprite( "sprites/mod_chip.spr" );
+	s_pSpark = ModParticle_LoadSprite( "sprites/mod_spark.spr" );
+	s_pGlow = ModParticle_LoadSprite( "sprites/mod_glow.spr" );
 }
 
-void ImpactFX_RegisterParticles( void )
+const impact_t *ImpactFX_Material( char chTexture )
 {
-	g_pParticleMan->AddCustomParticleClassSize( sizeof( CImpactParticle ) );
-}
-
-void ImpactFX_ParticlesUpdated( void )
-{
-	// Particleman crashes if a particle is made before its first Update
-	s_bUpdated = true;
+	for ( int i = 0; i < (int)( sizeof( s_Impacts ) / sizeof( s_Impacts[0] ) ); i++ )
+	{
+		if ( s_Impacts[i].chTexture == chTexture )
+			return &s_Impacts[i];
+	}
+	return &s_Impacts[0];
 }
 
 bool ImpactFX_Bullet( const float *pos, const float *normal, char chTexture, float flScale, float flThin )
 {
-	if ( !g_pParticleMan || !s_bUpdated || !mod_impacts || mod_impacts->value <= 0.0f )
+	if ( !ModParticle_Ready() || !mod_impacts || mod_impacts->value <= 0.0f )
 		return false;
 	if ( !s_pDust || !s_pChip || !s_pSpark || !s_pGlow )
 		return false;
@@ -290,25 +123,13 @@ bool ImpactFX_Bullet( const float *pos, const float *normal, char chTexture, flo
 	if ( gEngfuncs.PM_PointContents( org, NULL ) <= CONTENTS_WATER )
 		return false;
 
-	const impact_t *pImpact = &s_Impacts[0];
-	for ( int i = 0; i < (int)( sizeof( s_Impacts ) / sizeof( s_Impacts[0] ) ); i++ )
-	{
-		if ( s_Impacts[i].chTexture == chTexture )
-			pImpact = &s_Impacts[i];
-	}
+	const impact_t *pImpact = ImpactFX_Material( chTexture );
 
 	const float flAmount = ( mod_impacts->value > IMPACT_MAXAMOUNT ? IMPACT_MAXAMOUNT : mod_impacts->value ) * flScale * flThin;
 	const float flSize = sqrtf( flScale );
 
 	// Dust and chips are lit once by the place they start at
-	float flLight[3] = { 255, 255, 255 };
-	gEngfuncs.pTriAPI->LightAtPoint( org, flLight );
-	Vector vecLight;
-	for ( int i = 0; i < 3; i++ )
-	{
-		float l = flLight[i] / 255.0f * 1.9f;
-		vecLight[i] = l < IMPACT_MINLIGHT ? IMPACT_MINLIGHT : ( l > 1.0f ? 1.0f : l );
-	}
+	const Vector vecLight = ModParticle_Light( org, IMPACT_MINLIGHT );
 
 	// Rounds by chance, so small amounts still show something now and then
 	const int iDust = (int)( pImpact->iDust * flAmount + Rnd( 0.0f, 0.99f ) );
@@ -318,9 +139,9 @@ bool ImpactFX_Bullet( const float *pos, const float *normal, char chTexture, flo
 	for ( int i = 0; i < iDust; i++ )
 	{
 		// The first puff shoots out of the hole, the others stay at the wall
-		const Vector vel = Scatter( n, i == 0 ? 0.2f : 0.9f ) * ( i == 0 ? Rnd( 70, 110 ) : Rnd( 25, 60 ) ) * flSize;
+		const Vector vel = ModParticle_Scatter( n, i == 0 ? 0.2f : 0.9f ) * ( i == 0 ? Rnd( 70, 110 ) : Rnd( 25, 60 ) ) * flSize;
 		const float flEnd = pImpact->flDustSize * flSize * Rnd( 0.8f, 1.2f );
-		CImpactParticle *p = NewParticle( s_pDust, org, vel, flEnd * 0.2f, flEnd, pImpact->flDustAlpha * Rnd( 0.7f, 1.0f ), Rnd( 0.6f, 1.1f ), 0.05f );
+		CModParticle *p = NewParticle( s_pDust, org, vel, flEnd * 0.2f, flEnd, pImpact->flDustAlpha * Rnd( 0.7f, 1.0f ), Rnd( 0.6f, 1.1f ), 0.05f );
 		if ( !p )
 			return true;
 
@@ -335,7 +156,7 @@ bool ImpactFX_Bullet( const float *pos, const float *normal, char chTexture, flo
 	for ( int i = 0; i < iChips; i++ )
 	{
 		const float flChip = pImpact->flChipSize * Rnd( 0.6f, 1.4f );
-		CImpactParticle *p = NewParticle( s_pChip, org, Scatter( n, 0.8f ) * Rnd( 60, 170 ), flChip, flChip, 255, Rnd( 0.6f, 1.2f ), 0.7f );
+		CModParticle *p = NewParticle( s_pChip, org, ModParticle_Scatter( n, 0.8f ) * Rnd( 60, 170 ), flChip, flChip, 255, Rnd( 0.6f, 1.2f ), 0.7f );
 		if ( !p )
 			return true;
 
@@ -356,7 +177,7 @@ bool ImpactFX_Bullet( const float *pos, const float *normal, char chTexture, flo
 
 	for ( int i = 0; i < iSparks; i++ )
 	{
-		CImpactParticle *p = NewParticle( s_pSpark, org, Scatter( n, 1.0f ) * Rnd( 90, 330 ), Rnd( 0.7f, 1.2f ), 0.4f, 255, Rnd( 0.15f, 0.5f ), 0.4f );
+		CModParticle *p = NewParticle( s_pSpark, org, ModParticle_Scatter( n, 1.0f ) * Rnd( 90, 330 ), Rnd( 0.7f, 1.2f ), 0.4f, 255, Rnd( 0.15f, 0.5f ), 0.4f );
 		if ( !p )
 			return true;
 
@@ -370,7 +191,7 @@ bool ImpactFX_Bullet( const float *pos, const float *normal, char chTexture, flo
 
 	if ( iSparks > 0 )
 	{
-		CImpactParticle *p = NewParticle( s_pGlow, org, Vector( 0, 0, 0 ), 9.0f * flSize, 5.0f * flSize, 200, 0.08f, 0.0f );
+		CModParticle *p = NewParticle( s_pGlow, org, Vector( 0, 0, 0 ), 9.0f * flSize, 5.0f * flSize, 200, 0.08f, 0.0f );
 		if ( p )
 		{
 			p->m_vColor = Vector( pImpact->SparkColor[0], pImpact->SparkColor[1], pImpact->SparkColor[2] );

@@ -556,27 +556,12 @@ void COsprey :: DyingThink( void )
 		Vector vecSpot = pev->origin + pev->velocity * 0.2;
 
 		// random explosions
-		MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, vecSpot );
-			WRITE_BYTE( TE_EXPLOSION);		// This just makes a dynamic light now
-			WRITE_COORD( vecSpot.x + RANDOM_FLOAT( -150, 150 ));
-			WRITE_COORD( vecSpot.y + RANDOM_FLOAT( -150, 150 ));
-			WRITE_COORD( vecSpot.z + RANDOM_FLOAT( -150, -50 ));
-			WRITE_SHORT( g_sModelIndexFireball );
-			WRITE_BYTE( RANDOM_LONG(0,29) + 30  ); // scale * 10
-			WRITE_BYTE( 12  ); // framerate
-			WRITE_BYTE( TE_EXPLFLAG_NONE );
-		MESSAGE_END();
+		SendExplosion( Vector( vecSpot.x + RANDOM_FLOAT( -150, 150 ), vecSpot.y + RANDOM_FLOAT( -150, 150 ), vecSpot.z + RANDOM_FLOAT( -150, -50 ) ),
+			MSG_PVS, g_sModelIndexFireball, RANDOM_LONG(0,29) + 30, 12, TE_EXPLFLAG_NONE, NULL, vecSpot );
 
 		// lots of smoke
-		MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, vecSpot );
-			WRITE_BYTE( TE_SMOKE );
-			WRITE_COORD( vecSpot.x + RANDOM_FLOAT( -150, 150 ));
-			WRITE_COORD( vecSpot.y + RANDOM_FLOAT( -150, 150 ));
-			WRITE_COORD( vecSpot.z + RANDOM_FLOAT( -150, -50 ));
-			WRITE_SHORT( g_sModelIndexSmoke );
-			WRITE_BYTE( 100 ); // scale * 10
-			WRITE_BYTE( 10  ); // framerate
-		MESSAGE_END();
+		SendSmoke( Vector( vecSpot.x + RANDOM_FLOAT( -150, 150 ), vecSpot.y + RANDOM_FLOAT( -150, 150 ), vecSpot.z + RANDOM_FLOAT( -150, -50 ) ),
+			MSG_PVS, g_sModelIndexSmoke, 100, 10, vecSpot );
 
 
 		vecSpot = pev->origin + (pev->mins + pev->maxs) * 0.5;
@@ -734,30 +719,14 @@ void COsprey :: ShowDamage( void )
 	if (m_iDoLeftSmokePuff > 0 || RANDOM_LONG(0,99) > m_flLeftHealth)
 	{
 		Vector vecSrc = pev->origin + gpGlobals->v_right * -340;
-		MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, vecSrc );
-			WRITE_BYTE( TE_SMOKE );
-			WRITE_COORD( vecSrc.x );
-			WRITE_COORD( vecSrc.y );
-			WRITE_COORD( vecSrc.z );
-			WRITE_SHORT( g_sModelIndexSmoke );
-			WRITE_BYTE( RANDOM_LONG(0,9) + 20 ); // scale * 10
-			WRITE_BYTE( 12 ); // framerate
-		MESSAGE_END();
+		SendSmoke( vecSrc, MSG_PVS, g_sModelIndexSmoke, RANDOM_LONG(0,9) + 20, 12 );
 		if (m_iDoLeftSmokePuff > 0)
 			m_iDoLeftSmokePuff--;
 	}
 	if (m_iDoRightSmokePuff > 0 || RANDOM_LONG(0,99) > m_flRightHealth)
 	{
 		Vector vecSrc = pev->origin + gpGlobals->v_right * 340;
-		MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, vecSrc );
-			WRITE_BYTE( TE_SMOKE );
-			WRITE_COORD( vecSrc.x );
-			WRITE_COORD( vecSrc.y );
-			WRITE_COORD( vecSrc.z );
-			WRITE_SHORT( g_sModelIndexSmoke );
-			WRITE_BYTE( RANDOM_LONG(0,9) + 20 ); // scale * 10
-			WRITE_BYTE( 12 ); // framerate
-		MESSAGE_END();
+		SendSmoke( vecSrc, MSG_PVS, g_sModelIndexSmoke, RANDOM_LONG(0,9) + 20, 12 );
 		if (m_iDoRightSmokePuff > 0)
 			m_iDoRightSmokePuff--;
 	}

@@ -217,6 +217,7 @@ void CRpgRocket :: IgniteThink( void  )
 		WRITE_BYTE( 255 );	// brightness
 
 	MESSAGE_END();  // move PHS/PVS data sending into here (SEND_ALL, SEND_PVS, SEND_PHS)
+	SendSmokeTrail( this );
 
 	m_flIgniteTime = gpGlobals->time;
 

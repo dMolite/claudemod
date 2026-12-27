@@ -27,6 +27,7 @@
 #include "view_feel.h"
 #include "impact_fx.h"
 #include "gun_light.h"
+#include "gun_smoke.h"
 
 #include "r_efx.h"
 #include "event_api.h"
@@ -593,6 +594,7 @@ void EV_FireGlock1( event_args_t *args )
 	shell = gEngfuncs.pEventAPI->EV_FindModelIndex ("models/shell.mdl");// brass shell
 
 	GunLight_Shot( args, 190.0f, 255, 190, 110 );
+	GunSmoke_Shot( args, 0.5f );
 
 	if ( EV_IsLocal( idx ) )
 	{
@@ -640,6 +642,7 @@ void EV_FireGlock2( event_args_t *args )
 	shell = gEngfuncs.pEventAPI->EV_FindModelIndex ("models/shell.mdl");// brass shell
 
 	GunLight_Shot( args, 190.0f, 255, 190, 110 );
+	GunSmoke_Shot( args, 0.5f );
 
 	if ( EV_IsLocal( idx ) )
 	{
@@ -697,6 +700,7 @@ void EV_FireShotGunDouble( event_args_t *args )
 	shell = gEngfuncs.pEventAPI->EV_FindModelIndex ("models/shotgunshell.mdl");// brass shell
 
 	GunLight_Shot( args, 330.0f, 255, 190, 110 );
+	GunSmoke_Shot( args, 2.0f );
 
 	if ( EV_IsLocal( idx ) )
 	{
@@ -754,6 +758,7 @@ void EV_FireShotGunSingle( event_args_t *args )
 	shell = gEngfuncs.pEventAPI->EV_FindModelIndex ("models/shotgunshell.mdl");// brass shell
 
 	GunLight_Shot( args, 270.0f, 255, 190, 110 );
+	GunSmoke_Shot( args, 1.4f );
 
 	if ( EV_IsLocal( idx ) )
 	{
@@ -814,6 +819,7 @@ void EV_FireMP5( event_args_t *args )
 	shell = gEngfuncs.pEventAPI->EV_FindModelIndex ("models/shell.mdl");// brass shell
 	
 	GunLight_Shot( args, 210.0f, 255, 190, 110 );
+	GunSmoke_Shot( args, 0.5f );
 
 	if ( EV_IsLocal( idx ) )
 	{
@@ -863,6 +869,7 @@ void EV_FireMP52( event_args_t *args )
 	VectorCopy( args->origin, origin );
 
 	GunLight_Shot( args, 160.0f, 255, 190, 110 );
+	GunSmoke_Shot( args, 1.4f );
 
 	if ( EV_IsLocal( idx ) )
 	{
@@ -908,6 +915,7 @@ void EV_FirePython( event_args_t *args )
 	AngleVectors( angles, forward, right, up );
 
 	GunLight_Shot( args, 290.0f, 255, 200, 125 );
+	GunSmoke_Shot( args, 1.0f );
 
 	if ( EV_IsLocal( idx ) )
 	{
@@ -1489,6 +1497,7 @@ void EV_FireRpg( event_args_t *args )
 
 	//Only play the weapon anims if I shot it. 
 	GunLight_Shot( args, 300.0f, 255, 170, 80 );
+	GunSmoke_Shot( args, 1.8f );
 
 	if ( EV_IsLocal( idx ) )
 	{

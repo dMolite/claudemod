@@ -53,6 +53,9 @@ AmmoInfo CBasePlayerItem::AmmoInfoArray[MAX_AMMO_SLOTS];
 
 extern int gmsgCurWeapon;
 extern int gmsgImpact;
+extern int gmsgExplosion;
+extern int gmsgSmokePuff;
+extern int gmsgSmokeTrail;
 
 MULTIDAMAGE gMultiDamage;
 
@@ -161,6 +164,32 @@ int DamageDecal( CBaseEntity *pEntity, int bitsDamageType )
 }
 
 //
+// Material (CHAR_TEX_*) of a surface that was hit, -1 = none or the sky
+//
+static int TextureAtHit( TraceResult *pTrace )
+{
+	// Look up the texture right at the hit
+	float vecStart[3], vecStop[3];
+	(pTrace->vecEndPos + pTrace->vecPlaneNormal * 4).CopyToArray( vecStart );
+	(pTrace->vecEndPos - pTrace->vecPlaneNormal * 4).CopyToArray( vecStop );
+	const char *pTextureName = TRACE_TEXTURE( pTrace->pHit, vecStart, vecStop );
+	if ( !pTextureName || !_stricmp( pTextureName, "sky" ) )
+		return -1;
+
+	// strip leading '-0' or '+0~' or '{' or '!'
+	if ( ( *pTextureName == '-' || *pTextureName == '+' ) && pTextureName[1] )
+		pTextureName += 2;
+	if ( *pTextureName == '{' || *pTextureName == '!' || *pTextureName == '~' || *pTextureName == ' ' )
+		pTextureName++;
+
+	char szName[ CBTEXTURENAMEMAX ];
+	strncpy( szName, pTextureName, sizeof( szName ) );
+	szName[ sizeof( szName ) - 1 ] = 0;
+
+	return (byte)TEXTURETYPE_Find( szName );
+}
+
+//
 // SendImpact - tells the clients near a hit what was hit, so they can draw it by material (mod_impacts).
 // Carries everything of TE_GUNSHOTDECAL, a client without the new effects draws the old one from it.
 // Only for hits the clients can't work out: shots of players are drawn by their weapon events.
@@ -184,23 +213,9 @@ BOOL SendImpact( TraceResult *pTrace, int iBulletType, int decalNumber )
 		index = gDecals[ decalNumber ].index;
 	}
 
-	// Look up the texture right at the hit
-	float vecStart[3], vecStop[3];
-	(pTrace->vecEndPos + pTrace->vecPlaneNormal * 4).CopyToArray( vecStart );
-	(pTrace->vecEndPos - pTrace->vecPlaneNormal * 4).CopyToArray( vecStop );
-	const char *pTextureName = TRACE_TEXTURE( pTrace->pHit, vecStart, vecStop );
-	if ( !pTextureName || !_stricmp( pTextureName, "sky" ) )
+	const int iTexture = TextureAtHit( pTrace );
+	if ( iTexture < 0 )
 		return FALSE;
-
-	// strip leading '-0' or '+0~' or '{' or '!'
-	if ( ( *pTextureName == '-' || *pTextureName == '+' ) && pTextureName[1] )
-		pTextureName += 2;
-	if ( *pTextureName == '{' || *pTextureName == '!' || *pTextureName == '~' || *pTextureName == ' ' )
-		pTextureName++;
-
-	char szName[ CBTEXTURENAMEMAX ];
-	strncpy( szName, pTextureName, sizeof( szName ) );
-	szName[ sizeof( szName ) - 1 ] = 0;
 
 	// 14 bytes, read by MsgFunc_Impact in cl_dll/ev_hldm.cpp
 	MESSAGE_BEGIN( MSG_PAS, gmsgImpact, pTrace->vecEndPos );
@@ -210,7 +225,7 @@ BOOL SendImpact( TraceResult *pTrace, int iBulletType, int decalNumber )
 		WRITE_CHAR( (int)(pTrace->vecPlaneNormal.x * 127) );
 		WRITE_CHAR( (int)(pTrace->vecPlaneNormal.y * 127) );
 		WRITE_CHAR( (int)(pTrace->vecPlaneNormal.z * 127) );
-		WRITE_BYTE( TEXTURETYPE_Find( szName ) );
+		WRITE_BYTE( iTexture );
 		WRITE_BYTE( iBulletType );
 		WRITE_SHORT( (short)ENTINDEX(pTrace->pHit) );
 		WRITE_BYTE( index );
@@ -256,6 +271,98 @@ void DecalGunshot( TraceResult *pTrace, int iBulletType )
 		}
 	}
 }
+
+#define EXPLFLAG_WATER		0x80	// same in cl_dll/explosion_fx.cpp
+#define EXPLOSION_REACH		60.0f	// a surface that close is seen as hit, larger explosions reach farther
+
+//
+// SendExplosion - instead of TE_EXPLOSION, with the same values. The clients draw it by surface and
+// material (mod_explosions) or let the engine do exactly the same as for TE_EXPLOSION.
+// pTrace: surface it exploded at, NULL or nothing hit = look for one.
+// pSendFrom: goes to the clients that can see or hear this place, NULL = the explosion itself. Needed when
+// the origin has a random offset and may be inside a wall.
+//
+void SendExplosion( const Vector &vecOrigin, int msg_dest, int iSprite, int iScale, int iFramerate, int iFlags, TraceResult *pTrace, const float *pSendFrom )
+{
+	Vector vecNormal = g_vecZero;
+	float flDist = 0;
+	int iTexture = -1;
+
+	if ( UTIL_PointContents( vecOrigin ) == CONTENTS_WATER )
+		iFlags |= EXPLFLAG_WATER;
+	else
+	{
+		TraceResult tr;
+		if ( pTrace && pTrace->flFraction != 1.0 )
+		{
+			tr = *pTrace;
+			iTexture = TextureAtHit( &tr );
+		}
+
+		// The floor counts first, then walls and the ceiling
+		static const Vector s_Directions[] = { Vector( 0, 0, -1 ), Vector( 1, 0, 0 ), Vector( -1, 0, 0 ), Vector( 0, 1, 0 ), Vector( 0, -1, 0 ), Vector( 0, 0, 1 ) };
+		const float flReach = EXPLOSION_REACH + (byte)iScale;
+		for ( int i = 0; i < ARRAYSIZE( s_Directions ) && iTexture < 0; i++ )
+		{
+			UTIL_TraceLine( vecOrigin, vecOrigin + s_Directions[i] * flReach, ignore_monsters, NULL, &tr );
+			if ( tr.flFraction != 1.0 && !tr.fStartSolid )
+				iTexture = TextureAtHit( &tr );
+		}
+
+		if ( iTexture >= 0 )
+		{
+			vecNormal = tr.vecPlaneNormal;
+			flDist = DotProduct( vecOrigin - tr.vecEndPos, vecNormal );
+			flDist = flDist < 0 ? 0 : ( flDist > 255 ? 255 : flDist );
+		}
+	}
+
+	// 16 bytes, read by MsgFunc_Explosion in cl_dll/explosion_fx.cpp
+	MESSAGE_BEGIN( msg_dest, gmsgExplosion, pSendFrom ? pSendFrom : (const float *)vecOrigin );
+		WRITE_COORD( vecOrigin.x );
+		WRITE_COORD( vecOrigin.y );
+		WRITE_COORD( vecOrigin.z );
+		WRITE_SHORT( iSprite );
+		WRITE_BYTE( iScale );		// scale * 10
+		WRITE_BYTE( iFramerate );
+		WRITE_BYTE( iFlags );		// TE_EXPLFLAG_*, EXPLFLAG_WATER
+		WRITE_CHAR( (int)(vecNormal.x * 127) );
+		WRITE_CHAR( (int)(vecNormal.y * 127) );
+		WRITE_CHAR( (int)(vecNormal.z * 127) );
+		WRITE_BYTE( (int)flDist );
+		WRITE_BYTE( iTexture < 0 ? 0 : iTexture );
+	MESSAGE_END();
+}
+
+//
+// SendSmoke - instead of TE_SMOKE, with the same values
+//
+void SendSmoke( const Vector &vecOrigin, int msg_dest, int iSprite, int iScale, int iFramerate, const float *pSendFrom )
+{
+	// 11 bytes, read by MsgFunc_SmokePuff in cl_dll/explosion_fx.cpp
+	MESSAGE_BEGIN( msg_dest, gmsgSmokePuff, pSendFrom ? pSendFrom : (const float *)vecOrigin );
+		WRITE_COORD( vecOrigin.x );
+		WRITE_COORD( vecOrigin.y );
+		WRITE_COORD( vecOrigin.z );
+		WRITE_SHORT( iSprite );
+		WRITE_BYTE( iScale );		// scale * 10
+		WRITE_BYTE( iFramerate );
+		WRITE_BYTE( UTIL_PointContents( vecOrigin ) == CONTENTS_WATER ? EXPLFLAG_WATER : 0 );
+	MESSAGE_END();
+}
+//
+// SendSmokeTrail - call right after TE_BEAMFOLLOW for a rocket. Clients with the new effects replace
+// the beam by smoke, the others ignore it.
+//
+void SendSmokeTrail( CBaseEntity *pRocket )
+{
+	// 2 bytes, read by MsgFunc_SmokeTrail in cl_dll/explosion_fx.cpp
+	MESSAGE_BEGIN( MSG_BROADCAST, gmsgSmokeTrail );
+		WRITE_SHORT( pRocket->entindex() );
+	MESSAGE_END();
+}
+
+
 
 
 

@@ -7,6 +7,9 @@ mod_chip.spr   splinters and shards, 4 shapes   (index alpha, coloured in code)
 mod_spark.spr  glowing streak                   (additive)
 mod_glow.spr   round glow                       (additive)
 mod_laserdot.spr  laser dot of the rocket launcher (additive, red)
+mod_fire.spr   burning puffs, 2 shapes with 12 frames each (additive, fire colours)
+mod_smoke.spr  billowing smoke, 4 shapes         (index alpha, coloured in code)
+mod_bubble.spr air bubble under water            (additive)
 """
 import math
 import os
@@ -125,6 +128,92 @@ def laser_palette():
     return out
 
 
+
+def perlin(rng, cells):
+    # gradient noise, returns a function for x, y from 0 to 1, about -0.7 to 0.7
+    grid = [[rng.uniform(0, 2 * math.pi) for _ in range(cells)] for _ in range(cells)]
+
+    def at(x, y):
+        fx, fy = x * cells, y * cells
+        ix, iy = math.floor(fx), math.floor(fy)
+        dx, dy = fx - ix, fy - iy
+
+        def corner(cx, cy):
+            a = grid[(iy + cy) % cells][(ix + cx) % cells]
+            return math.cos(a) * (dx - cx) + math.sin(a) * (dy - cy)
+
+        tx, ty = smooth(0, 1, dx), smooth(0, 1, dy)
+        top = corner(0, 0) * (1 - tx) + corner(1, 0) * tx
+        bottom = corner(0, 1) * (1 - tx) + corner(1, 1) * tx
+        return top * (1 - ty) + bottom * ty
+
+    return at
+
+
+def billow(rng, size, warp):
+    # round lumps with dark creases between them, bent by a second noise, about 0 to 1
+    wx, wy = perlin(rng, 4), perlin(rng, 4)
+    layers = [(perlin(rng, c), w) for c, w in ((4, 0.5), (8, 0.28), (16, 0.15), (32, 0.07))]
+    out = []
+    for i in range(size * size):
+        x, y = (i % size + 0.5) / size, (i // size + 0.5) / size
+        u, v = x + warp * wx(x, y), y + warp * wy(x, y)
+        out.append(min(1.0, sum(abs(at(u, v)) * w for at, w in layers) * 2.6))
+    return out
+
+
+def fire(rng, size, count):
+    # Two noise fields blend into each other while the puff burns away from the edge
+    first, second = billow(rng, size, 0.12), billow(rng, size, 0.12)
+    frames = []
+    for k in range(count):
+        t = k / (count - 1)
+        out = []
+        for i in range(size * size):
+            r = math.hypot((i % size + 0.5) / size * 2 - 1, (i // size + 0.5) / size * 2 - 1)
+            n = first[i] * (1 - t) + second[i] * t
+            body = 1.25 - 1.15 * r + (n - 0.5) * 1.3
+            heat = smooth(0.15 + 0.95 * t, 1.15 + 0.75 * t, body)
+            out.append(heat * (1 - 0.45 * t) * smooth(1.0, 0.7, r))
+        frames.append(out)
+    return frames
+
+
+def fire_palette():
+    # black, dark red, orange, yellow, almost white
+    stops = [(0.0, (0, 0, 0)), (0.25, (105, 22, 4)), (0.5, (225, 88, 14)), (0.75, (255, 176, 62)), (1.0, (255, 238, 190))]
+    out = []
+    for i in range(256):
+        v = i / 255
+        for (a, ca), (b, cb) in zip(stops, stops[1:]):
+            if a <= v <= b:
+                t = (v - a) / (b - a)
+                out += [int(x + (y - x) * t) for x, y in zip(ca, cb)]
+                break
+    return out
+
+
+def smoke(rng, size):
+    lumps = billow(rng, size, 0.1)
+    out = []
+    for i in range(size * size):
+        r = math.hypot((i % size + 0.5) / size * 2 - 1, (i // size + 0.5) / size * 2 - 1)
+        body = smooth(1.0, 0.15, r + (0.5 - lumps[i]) * 0.55)
+        out.append(body * (0.62 + 0.42 * lumps[i]) * smooth(1.0, 0.75, r))
+    return out
+
+
+def bubble(size):
+    out = []
+    for i in range(size * size):
+        x, y = (i % size + 0.5) / size * 2 - 1, (i // size + 0.5) / size * 2 - 1
+        r = math.hypot(x, y)
+        ring = smooth(0.55, 0.78, r) * smooth(0.95, 0.82, r)
+        shine = max(0.0, 1 - math.hypot(x + 0.35, y + 0.35) / 0.3) ** 1.5
+        out.append(min(1.0, 0.75 * ring + 0.9 * shine + (0.12 if r < 0.8 else 0.0)))
+    return out
+
+
 rng = random.Random(25)
 write_sprite("mod_dust.spr", 64, INDEXALPHA, [dust(rng, 64) for _ in range(4)])
 write_sprite("mod_chip.spr", 32, INDEXALPHA,
@@ -132,3 +221,8 @@ write_sprite("mod_chip.spr", 32, INDEXALPHA,
 write_sprite("mod_spark.spr", 32, ADDITIVE, [spark(32)])
 write_sprite("mod_glow.spr", 32, ADDITIVE, [glow(32)])
 write_sprite("mod_laserdot.spr", 32, ADDITIVE, [laser_dot(32)], laser_palette())
+
+rng = random.Random(98)
+write_sprite("mod_fire.spr", 128, ADDITIVE, fire(rng, 128, 12) + fire(rng, 128, 12), fire_palette())
+write_sprite("mod_smoke.spr", 128, INDEXALPHA, [smoke(rng, 128) for _ in range(4)])
+write_sprite("mod_bubble.spr", 32, ADDITIVE, [bubble(32)])

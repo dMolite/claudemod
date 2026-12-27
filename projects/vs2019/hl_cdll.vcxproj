@@ -171,6 +171,9 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClCompile Include="..\..\cl_dll\view.cpp" />
     <ClCompile Include="..\..\cl_dll\view_feel.cpp" />
     <ClCompile Include="..\..\cl_dll\impact_fx.cpp" />
+    <ClCompile Include="..\..\cl_dll\explosion_fx.cpp" />
+    <ClCompile Include="..\..\cl_dll\gun_smoke.cpp" />
+    <ClCompile Include="..\..\cl_dll\mod_particle.cpp" />
     <ClCompile Include="..\..\cl_dll\gun_light.cpp" />
     <ClCompile Include="..\..\cl_dll\hud_image.cpp" />
     <ClCompile Include="..\..\cl_dll\hud_modern.cpp" />
@@ -238,6 +241,9 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClInclude Include="..\..\cl_dll\view.h" />
     <ClInclude Include="..\..\cl_dll\view_feel.h" />
     <ClInclude Include="..\..\cl_dll\impact_fx.h" />
+    <ClInclude Include="..\..\cl_dll\explosion_fx.h" />
+    <ClInclude Include="..\..\cl_dll\gun_smoke.h" />
+    <ClInclude Include="..\..\cl_dll\mod_particle.h" />
     <ClInclude Include="..\..\cl_dll\gun_light.h" />
     <ClInclude Include="..\..\cl_dll\hud_image.h" />
     <ClInclude Include="..\..\cl_dll\hud_modern.h" />

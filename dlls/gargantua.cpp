@@ -1259,15 +1259,8 @@ void CSmoker::Spawn( void )
 void CSmoker::Think( void )
 {
 	// lots of smoke
-	MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, pev->origin );
-		WRITE_BYTE( TE_SMOKE );
-		WRITE_COORD( pev->origin.x + RANDOM_FLOAT( -pev->dmg, pev->dmg ));
-		WRITE_COORD( pev->origin.y + RANDOM_FLOAT( -pev->dmg, pev->dmg ));
-		WRITE_COORD( pev->origin.z);
-		WRITE_SHORT( g_sModelIndexSmoke );
-		WRITE_BYTE( RANDOM_LONG(pev->scale, pev->scale * 1.1) );
-		WRITE_BYTE( RANDOM_LONG(8,14)  ); // framerate
-	MESSAGE_END();
+	SendSmoke( Vector( pev->origin.x + RANDOM_FLOAT( -pev->dmg, pev->dmg ), pev->origin.y + RANDOM_FLOAT( -pev->dmg, pev->dmg ), pev->origin.z ),
+		MSG_PVS, g_sModelIndexSmoke, RANDOM_LONG(pev->scale, pev->scale * 1.1), RANDOM_LONG(8,14), pev->origin );
 
 	pev->health--;
 	if ( pev->health > 0 )

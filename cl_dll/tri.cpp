@@ -22,6 +22,8 @@
 #include "tri.h"
 #include "gl_core.h"
 #include "impact_fx.h"
+#include "explosion_fx.h"
+#include "mod_particle.h"
 extern IParticleMan *g_pParticleMan;
 
 /*
@@ -62,10 +64,11 @@ void CL_DLLEXPORT HUD_DrawTransparentTriangles( void )
 #endif
 
 	ImpactFX_DrawQueue();
+	ExplosionFX_DrawQueue();
 
 	if ( g_pParticleMan )
 	{
 		 g_pParticleMan->Update();
-		 ImpactFX_ParticlesUpdated();
+		 ModParticle_Updated();
 	}
 }

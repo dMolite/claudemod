@@ -52,9 +52,11 @@ CHud gHUD;
 TeamFortressViewport *gViewPort = NULL;
 
 
-#include "particleman.h"
+#include "mod_particle.h"
 #include "gl_core.h"
 #include "impact_fx.h"
+#include "explosion_fx.h"
+#include "gun_smoke.h"
 #include "pm_defs.h"
 #include "ev_hldm.h"
 #include "gun_light.h"
@@ -187,6 +189,8 @@ int CL_DLLEXPORT HUD_VidInit( void )
 	GLCore_VidInit();
 	WorldLight_VidInit();
 	ImpactFX_VidInit();
+	ExplosionFX_VidInit();
+	GunSmoke_VidInit();
 	LaserDot_VidInit();
 	ModernHud_VidInit();
 
@@ -213,6 +217,8 @@ void CL_DLLEXPORT HUD_Init( void )
 	GLCore_Init();
 	GLPost_Init();
 	ImpactFX_Init();
+	ExplosionFX_Init();
+	GunSmoke_Init();
 	EV_HLDM_HookMessages();
 	GunLight_Init();
 	WorldLight_Init();
@@ -368,7 +374,7 @@ void CL_LoadParticleMan( void )
 
 		 // Add custom particle classes here BEFORE calling anything else or you will die.
 		 g_pParticleMan->AddCustomParticleClassSize ( sizeof ( CBaseParticle ) );
-		 ImpactFX_RegisterParticles();
+		 ModParticle_Register();
 	}
 }
 

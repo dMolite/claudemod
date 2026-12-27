@@ -7,17 +7,35 @@
 #ifndef IMPACT_FX_H
 #define IMPACT_FX_H
 
+struct impact_t
+{
+	char	chTexture;
+
+	// Dust cloud
+	int		iDust;
+	float	flDustSize;		// final size in units
+	float	flDustAlpha;	// 0-255
+	byte	DustColor[3];
+
+	// Chips and splinters
+	int		iChips;
+	int		iChipFrame;		// 0 = chunky shapes, 2 = long shapes
+	float	flChipSize;
+	byte	ChipColor[3];
+
+	// Sparks
+	int		iSparks;
+	byte	SparkColor[3];
+};
+
 // Registers mod_impacts
 void ImpactFX_Init( void );
 
 // Loads the sprites, call for every map
 void ImpactFX_VidInit( void );
 
-// Tells Particleman the size of our particles, call right after its SetUp
-void ImpactFX_RegisterParticles( void );
-
-// Call after every IParticleMan::Update
-void ImpactFX_ParticlesUpdated( void );
+// Look of a material, chTexture: CHAR_TEX_* from pm_materials.h. Never NULL.
+const impact_t *ImpactFX_Material( char chTexture );
 
 // Returns false if nothing was drawn, the caller then uses the engine effect.
 // chTexture: CHAR_TEX_* from pm_materials.h, flScale: 1 = pistol bullet,

@@ -227,27 +227,12 @@ void CApache :: DyingThink( void )
 	if (m_flNextRocket > gpGlobals->time )
 	{
 		// random explosions
-		MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, pev->origin );
-			WRITE_BYTE( TE_EXPLOSION);		// This just makes a dynamic light now
-			WRITE_COORD( pev->origin.x + RANDOM_FLOAT( -150, 150 ));
-			WRITE_COORD( pev->origin.y + RANDOM_FLOAT( -150, 150 ));
-			WRITE_COORD( pev->origin.z + RANDOM_FLOAT( -150, -50 ));
-			WRITE_SHORT( g_sModelIndexFireball );
-			WRITE_BYTE( RANDOM_LONG(0,29) + 30  ); // scale * 10
-			WRITE_BYTE( 12  ); // framerate
-			WRITE_BYTE( TE_EXPLFLAG_NONE );
-		MESSAGE_END();
+		SendExplosion( Vector( pev->origin.x + RANDOM_FLOAT( -150, 150 ), pev->origin.y + RANDOM_FLOAT( -150, 150 ), pev->origin.z + RANDOM_FLOAT( -150, -50 ) ),
+			MSG_PVS, g_sModelIndexFireball, RANDOM_LONG(0,29) + 30, 12, TE_EXPLFLAG_NONE, NULL, pev->origin );
 
 		// lots of smoke
-		MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, pev->origin );
-			WRITE_BYTE( TE_SMOKE );
-			WRITE_COORD( pev->origin.x + RANDOM_FLOAT( -150, 150 ));
-			WRITE_COORD( pev->origin.y + RANDOM_FLOAT( -150, 150 ));
-			WRITE_COORD( pev->origin.z + RANDOM_FLOAT( -150, -50 ));
-			WRITE_SHORT( g_sModelIndexSmoke );
-			WRITE_BYTE( 100 ); // scale * 10
-			WRITE_BYTE( 10  ); // framerate
-		MESSAGE_END();
+		SendSmoke( Vector( pev->origin.x + RANDOM_FLOAT( -150, 150 ), pev->origin.y + RANDOM_FLOAT( -150, 150 ), pev->origin.z + RANDOM_FLOAT( -150, -50 ) ),
+			MSG_PVS, g_sModelIndexSmoke, 100, 10, pev->origin );
 
 		Vector vecSpot = pev->origin + (pev->mins + pev->maxs) * 0.5;
 		MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, vecSpot );
@@ -318,15 +303,7 @@ void CApache :: DyingThink( void )
 		MESSAGE_END();
 		
 		// big smoke
-		MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, vecSpot );
-			WRITE_BYTE( TE_SMOKE );
-			WRITE_COORD( vecSpot.x );
-			WRITE_COORD( vecSpot.y );
-			WRITE_COORD( vecSpot.z + 512 );
-			WRITE_SHORT( g_sModelIndexSmoke );
-			WRITE_BYTE( 250 ); // scale * 10
-			WRITE_BYTE( 5  ); // framerate
-		MESSAGE_END();
+		SendSmoke( Vector( vecSpot.x, vecSpot.y, vecSpot.z + 512 ), MSG_PVS, g_sModelIndexSmoke, 250, 5, vecSpot );
 
 		// blast circle
 		MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, pev->origin );
@@ -763,15 +740,7 @@ void CApache :: FireRocket( void )
 	case 4: break;
 	}
 
-	MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, vecSrc );
-		WRITE_BYTE( TE_SMOKE );
-		WRITE_COORD( vecSrc.x );
-		WRITE_COORD( vecSrc.y );
-		WRITE_COORD( vecSrc.z );
-		WRITE_SHORT( g_sModelIndexSmoke );
-		WRITE_BYTE( 20 ); // scale * 10
-		WRITE_BYTE( 12 ); // framerate
-	MESSAGE_END();
+	SendSmoke( vecSrc, MSG_PVS, g_sModelIndexSmoke, 20, 12 );
 
 	CBaseEntity *pRocket = CBaseEntity::Create( "hvr_rocket", vecSrc, pev->angles, edict() );
 	if (pRocket)
@@ -871,15 +840,7 @@ void CApache :: ShowDamage( void )
 {
 	if (m_iDoSmokePuff > 0 || RANDOM_LONG(0,99) > pev->health)
 	{
-		MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, pev->origin );
-			WRITE_BYTE( TE_SMOKE );
-			WRITE_COORD( pev->origin.x );
-			WRITE_COORD( pev->origin.y );
-			WRITE_COORD( pev->origin.z - 32 );
-			WRITE_SHORT( g_sModelIndexSmoke );
-			WRITE_BYTE( RANDOM_LONG(0,9) + 20 ); // scale * 10
-			WRITE_BYTE( 12 ); // framerate
-		MESSAGE_END();
+		SendSmoke( Vector( pev->origin.x, pev->origin.y, pev->origin.z - 32 ), MSG_PVS, g_sModelIndexSmoke, RANDOM_LONG(0,9) + 20, 12, pev->origin );
 	}
 	if (m_iDoSmokePuff > 0)
 		m_iDoSmokePuff--;
@@ -1021,6 +982,7 @@ void CApacheHVR :: IgniteThink( void  )
 		WRITE_BYTE( 255 );	// brightness
 
 	MESSAGE_END();  // move PHS/PVS data sending into here (SEND_ALL, SEND_PVS, SEND_PHS)
+	SendSmokeTrail( this );
 
 	// set to accelerate
 	SetThink( &CApacheHVR::AccelerateThink );

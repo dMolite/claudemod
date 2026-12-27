@@ -18,6 +18,7 @@
 
 #include "particleman.h"
 #include "gun_light.h"
+#include "gun_smoke.h"
 #include "world_light.h"
 extern IParticleMan *g_pParticleMan;
 
@@ -362,6 +363,7 @@ void CL_DLLEXPORT HUD_StudioEvent( const struct mstudioevent_s *event, const str
 		{
 			gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[0], atoi( event->options) );
 			GunLight_Monster( entity, 0 );
+			GunSmoke_Monster( entity, 0 );
 		}
 		break;
 	case 5011:
@@ -369,6 +371,7 @@ void CL_DLLEXPORT HUD_StudioEvent( const struct mstudioevent_s *event, const str
 		{
 			gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[1], atoi( event->options) );
 			GunLight_Monster( entity, 1 );
+			GunSmoke_Monster( entity, 1 );
 		}
 		break;
 	case 5021:
@@ -376,6 +379,7 @@ void CL_DLLEXPORT HUD_StudioEvent( const struct mstudioevent_s *event, const str
 		{
 			gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[2], atoi( event->options) );
 			GunLight_Monster( entity, 2 );
+			GunSmoke_Monster( entity, 2 );
 		}
 		break;
 	case 5031:
@@ -383,6 +387,7 @@ void CL_DLLEXPORT HUD_StudioEvent( const struct mstudioevent_s *event, const str
 		{
 			gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[3], atoi( event->options) );
 			GunLight_Monster( entity, 3 );
+			GunSmoke_Monster( entity, 3 );
 		}
 		break;
 	case 5002:
