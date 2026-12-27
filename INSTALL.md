@@ -2,6 +2,16 @@
 
 This explains which files from this repository go where. You need Half-Life (25th Anniversary Update) from Steam on Windows.
 
+## Just play
+
+1. Download `claudemod-<version>-windows.zip` from the [releases page](https://github.com/dMolite/claudemod/releases).
+2. Extract it into your Half-Life folder, so that `Half-Life\claudemod\liblist.gam` exists.
+3. Restart Steam and start "Claude Mod" from the library.
+
+Everything is included, only the [rain sound](#optional-rain-sound) is optional. The rest of this page is for building the mod yourself.
+
+## Where the mod lives
+
 The mod lives in its own folder next to `valve`. The name must be `claudemod`:
 
 ```
@@ -22,7 +32,7 @@ Nothing in the `valve` folder is changed. Everything the mod does not bring alon
 | `cl_dll/gfx/shell/kb_act.lst` | `gfx\shell\kb_act.lst` | Yes |
 | `cl_dll/weather.txt` | `weather.txt` | Yes |
 
-The two DLLs are not in the repository, you have to build them first. Always use both DLLs from the same build.
+The two DLLs are not in the repository. Build them first, or take them from a release. Always use both DLLs from the same build.
 
 What the files are for:
 
@@ -95,6 +105,17 @@ Restart Steam and choose "Claude Mod" in the library, or start it directly:
 ## Optional: rain sound
 
 The rain uses `sound\ambience\rain.wav`. The file belongs to Counter-Strike and is therefore not included. If you own Counter-Strike, copy it from `Half-Life\cstrike\sound\ambience\` to `Half-Life\claudemod\sound\ambience\`. Without it, a quiet Half-Life sound is used instead.
+
+## Making a release
+
+GitHub Actions builds and packs every push to `main`; the zip is attached to the run. A tag also creates a release, its number becomes the version in `liblist.gam`:
+
+```bat
+git tag v0.2
+git push origin v0.2
+```
+
+To pack the zip yourself, build `Release` and run `devtools/package.ps1`. The result is in `package`.
 
 ## If something is missing
 

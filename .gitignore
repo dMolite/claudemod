@@ -3,6 +3,7 @@
 /*
 !/.gitignore
 !/.gitattributes
+!/.github/
 !/LICENSE
 !/README.md
 !/FEATURELOG.md
@@ -47,6 +48,7 @@ ipch/
 /projects/vs2010/Release/
 /projects/vs2019/Debug/
 /projects/vs2019/Release/
+/package/
 *.obj
 *.pdb
 *.ilk
