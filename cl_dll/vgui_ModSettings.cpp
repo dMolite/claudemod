@@ -104,7 +104,7 @@ static const setting_t s_Settings[] =
 	{ GROUP_MOVE, SETTING_SWITCH, "mod_mantle", "Climb ledges", "Jump at a ledge and hold forward", 1, 0, 1, 1, PHYSKEY_MANTLE },
 	{ GROUP_MOVE, SETTING_SWITCH, "mod_lean", "Lean", "Look around corners. See \"Keys\" for the keys.", 1, 0, 1, 1, PHYSKEY_LEAN },
 
-	{ GROUP_ENEMIES, SETTING_SWITCH, "mod_smartgrunts", "Smarter soldiers", "They use cover better. Off: they fight as in the original.", 1, 0, 1, 1, NULL },
+	{ GROUP_ENEMIES, SETTING_SWITCH, "mod_smartgrunts", "Smarter soldiers", "Cover, flanking, fair search. Off: they fight as in the original.", 1, 0, 1, 1, NULL },
 
 	{ GROUP_KEYS, SETTING_KEY, "mod_menu", "This window", "Opens and closes the settings. Suggestion: F2", 0, 0, 0, 0, NULL },
 	{ GROUP_KEYS, SETTING_KEY, "togglewalk", "Toggle walk", "Press once to walk slowly, press again to run", 0, 0, 0, 0, NULL },

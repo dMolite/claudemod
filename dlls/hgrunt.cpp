@@ -111,6 +111,10 @@ enum
 	SCHED_GRUNT_PEEK,// smart: leave the cover and attack again
 	SCHED_GRUNT_ADVANCE,// smart: go to the last known position of the enemy
 	SCHED_GRUNT_SEARCH,// smart: look at places near the last known position
+	SCHED_GRUNT_FLANK,// smart: go around, to the side of the enemy
+	SCHED_GRUNT_FLANK_FAILED,
+	SCHED_GRUNT_COVERING_FIRE,// smart: shoot at the last known position while someone moves
+	SCHED_GRUNT_SIDESTEP,// smart: someone of the squad is in the line of fire
 };
 
 //=========================================================
@@ -129,6 +133,8 @@ enum
 	TASK_GRUNT_GET_PATH_TO_SEARCH_SPOT,
 	TASK_GRUNT_WAIT_ADVANCE,
 	TASK_GRUNT_LKP_CHECKED,
+	TASK_GRUNT_GET_PATH_TO_FLANK,
+	TASK_GRUNT_GET_PATH_TO_SIDESTEP,
 };
 
 //=========================================================
@@ -159,6 +165,11 @@ enum
 #define GRUNT_ADVANCE_HIDDEN_TIME	2.0
 #define GRUNT_SEARCH_TIME			30.0	// without any sign of the enemy they stop searching
 #define GRUNT_SEARCH_RADIUS			640
+#define GRUNT_FLANK_INTERVAL		12.0	// one at a time, for the whole squad
+#define GRUNT_FLANK_MIN_DIST		200		// from the enemy
+#define GRUNT_FLANK_MAX_DIST		900
+#define GRUNT_FLANK_MAX_PATH		1600
+#define GRUNT_COVERING_FIRE_AMMO	12
 #define GRUNT_LKP_SEEN_DIST			320		// close enough to see that nobody is there
 
 enum
@@ -236,6 +247,17 @@ public:
 	float EnemyHiddenTime( void ) { return gpGlobals->time - m_flEnemyInfoTime; }
 	Schedule_t *GetPressureSchedule( void );
 	BOOL FindSearchSpot( void );
+	Schedule_t *GetFlankSchedule( void );
+	BOOL FindFlankSpot( void );
+	BOOL FindSidestepSpot( void );
+	BOOL IsSquadMoving( void );
+	BOOL IsEnemySeenBySquad( void );
+	BOOL CanGiveCoveringFire( void );
+	BOOL IsLineClear( const Vector &vecSrc, const Vector &vecTarget );
+	BOOL IsFireClear( void );
+	Vector LeanTarget( const Vector &vecSrc );
+	Vector ShootDirection( const Vector &vecSrc );
+	void DebugBeam( const Vector &vecEnd, int r, int g, int b );
 	void DebugMessage( const char *pszText );
 	void DebugShowState( void );
 
@@ -271,7 +293,9 @@ public:
 	float	m_flGrenadeTime;		// last grenade
 	float	m_flNextGrenade;
 	float	m_flNextAdvance;
+	float	m_flNextFlank;
 
+	float	m_flNextCoveringFire;
 	int		m_iHeardVolume;
 	float	m_flNextCoverSearch;	// after a failed search
 	float	m_flLastHitTime;
@@ -304,7 +328,8 @@ TYPEDESCRIPTION	CHGrunt::m_SaveData[] =
 	DEFINE_FIELD( CHGrunt, m_flGrenadeTime, FIELD_TIME ),
 	DEFINE_FIELD( CHGrunt, m_flNextGrenade, FIELD_TIME ),
 	DEFINE_FIELD( CHGrunt, m_flNextAdvance, FIELD_TIME ),
-//	m_iHeardVolume, m_flNextCoverSearch, m_flLastHitTime, m_flRecentDamage: don't save, go to zero
+	DEFINE_FIELD( CHGrunt, m_flNextFlank, FIELD_TIME ),
+//	m_flNextCoveringFire, m_iHeardVolume, m_flNextCoverSearch, m_flLastHitTime, m_flRecentDamage: don't save, go to zero
 };
 
 IMPLEMENT_SAVERESTORE( CHGrunt, CSquadMonster );
@@ -578,7 +603,7 @@ BOOL CHGrunt :: CheckMeleeAttack1 ( float flDot, float flDist )
 //=========================================================
 BOOL CHGrunt :: CheckRangeAttack1 ( float flDot, float flDist )
 {
-	if ( !HasConditions( bits_COND_ENEMY_OCCLUDED ) && flDist <= 2048 && flDot >= 0.5 && NoFriendlyFire() )
+	if ( !HasConditions( bits_COND_ENEMY_OCCLUDED ) && flDist <= 2048 && flDot >= 0.5 && IsFireClear() )
 	{
 		TraceResult	tr;
 
@@ -591,7 +616,7 @@ BOOL CHGrunt :: CheckRangeAttack1 ( float flDot, float flDist )
 		Vector vecSrc = GetGunPosition();
 
 		// verify that a bullet fired from the gun will hit the enemy before the world.
-		UTIL_TraceLine( vecSrc, m_hEnemy->BodyTarget(vecSrc), ignore_monsters, ignore_glass, ENT(pev), &tr);
+		UTIL_TraceLine( vecSrc, SmartCombat() ? LeanTarget( vecSrc ) : m_hEnemy->BodyTarget(vecSrc), ignore_monsters, ignore_glass, ENT(pev), &tr);
 
 		if ( tr.flFraction == 1.0 )
 		{
@@ -962,7 +987,7 @@ void CHGrunt :: Shoot ( void )
 	}
 
 	Vector vecShootOrigin = GetGunPosition();
-	Vector vecShootDir = ShootAtEnemy( vecShootOrigin );
+	Vector vecShootDir = ShootDirection( vecShootOrigin );
 
 	UTIL_MakeVectors ( pev->angles );
 
@@ -989,7 +1014,7 @@ void CHGrunt :: Shotgun ( void )
 	}
 
 	Vector vecShootOrigin = GetGunPosition();
-	Vector vecShootDir = ShootAtEnemy( vecShootOrigin );
+	Vector vecShootDir = ShootDirection( vecShootOrigin );
 
 	UTIL_MakeVectors ( pev->angles );
 
@@ -1013,6 +1038,13 @@ void CHGrunt :: HandleAnimEvent( MonsterEvent_t *pEvent )
 {
 	Vector	vecShootDir;
 	Vector	vecShootOrigin;
+
+	if ( pEvent->event >= HGRUNT_AE_BURST1 && pEvent->event <= HGRUNT_AE_BURST3 && SmartCombat() && !IsFireClear() )
+	{
+		// The original only checks before the burst, someone could have walked into it
+		SetConditions( bits_COND_GRUNT_NOFIRE );
+		return;
+	}
 
 	switch( pEvent->event )
 	{
@@ -1258,7 +1290,7 @@ void CHGrunt :: StartTask ( Task_t *pTask )
 	switch ( pTask->iTask )
 	{
 	case TASK_GRUNT_CHECK_FIRE:
-		if ( !NoFriendlyFire() )
+		if ( !IsFireClear() )
 		{
 			SetConditions( bits_COND_GRUNT_NOFIRE );
 		}
@@ -1324,6 +1356,20 @@ void CHGrunt :: StartTask ( Task_t *pTask )
 			m_flNextAdvance = gpGlobals->time + 5;
 			TaskFail();
 		}
+		break;
+
+	case TASK_GRUNT_GET_PATH_TO_FLANK:
+		if ( m_hEnemy != NULL && FindFlankSpot() )
+			TaskComplete();
+		else
+			TaskFail();
+		break;
+
+	case TASK_GRUNT_GET_PATH_TO_SIDESTEP:
+		if ( m_hEnemy != NULL && FindSidestepSpot() )
+			TaskComplete();
+		else
+			TaskFail();
 		break;
 
 	case TASK_GRUNT_WAIT_ADVANCE:
@@ -2320,6 +2366,97 @@ Schedule_t	slGruntSmartSearch[] =
 	},
 };
 
+// He runs all the way even if he could shoot, that is the point
+Task_t	tlGruntSmartFlank[] =
+{
+	{ TASK_STOP_MOVING,				(float)0						},
+	{ TASK_SET_FAIL_SCHEDULE,		(float)SCHED_GRUNT_FLANK_FAILED	},
+	{ TASK_WAIT,					(float)0.2						},
+	{ TASK_GRUNT_GET_PATH_TO_FLANK,	(float)0						},
+	{ TASK_GRUNT_SPEAK_SENTENCE,	(float)0						},
+	{ TASK_RUN_PATH,				(float)0						},
+	{ TASK_WAIT_FOR_MOVEMENT,		(float)0						},
+	{ TASK_FACE_ENEMY,				(float)0						},
+	{ TASK_WAIT_FACE_ENEMY,			(float)0.5						},
+};
+
+Schedule_t	slGruntSmartFlank[] =
+{
+	{
+		tlGruntSmartFlank,
+		ARRAYSIZE ( tlGruntSmartFlank ),
+		bits_COND_NEW_ENEMY			|
+		bits_COND_ENEMY_DEAD		|
+		bits_COND_CAN_MELEE_ATTACK1	|
+		bits_COND_GRUNT_TAKE_COVER	|
+		bits_COND_HEAR_SOUND,
+
+		bits_SOUND_DANGER,
+		"Smart Flank"
+	},
+};
+
+Task_t	tlGruntSmartCoveringFire[] =
+{
+	{ TASK_STOP_MOVING,			(float)0	},
+	{ TASK_FACE_ENEMY,			(float)0	},
+	{ TASK_GRUNT_CHECK_FIRE,	(float)0	},
+	{ TASK_RANGE_ATTACK1,		(float)0	},
+	{ TASK_WAIT_FACE_ENEMY,		(float)0.4	},
+	{ TASK_GRUNT_CHECK_FIRE,	(float)0	},
+	{ TASK_RANGE_ATTACK1,		(float)0	},
+	{ TASK_WAIT_FACE_ENEMY,		(float)0.4	},
+	{ TASK_GRUNT_CHECK_FIRE,	(float)0	},
+	{ TASK_RANGE_ATTACK1,		(float)0	},
+	{ TASK_WAIT_FACE_ENEMY,		(float)0.4	},
+};
+
+Schedule_t	slGruntSmartCoveringFire[] =
+{
+	{
+		tlGruntSmartCoveringFire,
+		ARRAYSIZE ( tlGruntSmartCoveringFire ),
+		bits_COND_NEW_ENEMY			|
+		bits_COND_ENEMY_DEAD		|
+		bits_COND_HEAVY_DAMAGE		|
+		bits_COND_CAN_MELEE_ATTACK1	|
+		bits_COND_GRUNT_NOFIRE		|
+		bits_COND_GRUNT_TAKE_COVER	|
+		bits_COND_NO_AMMO_LOADED	|
+		bits_COND_HEAR_SOUND,
+
+		bits_SOUND_DANGER,
+		"Smart Covering Fire"
+	},
+};
+
+Task_t	tlGruntSmartSidestep[] =
+{
+	{ TASK_STOP_MOVING,					(float)0										},
+	{ TASK_SET_FAIL_SCHEDULE,			(float)SCHED_GRUNT_ESTABLISH_LINE_OF_FIRE		},
+	{ TASK_GRUNT_GET_PATH_TO_SIDESTEP,	(float)0										},
+	{ TASK_RUN_PATH,					(float)0										},
+	{ TASK_WAIT_FOR_MOVEMENT,			(float)0										},
+	{ TASK_FACE_ENEMY,					(float)0										},
+};
+
+Schedule_t	slGruntSmartSidestep[] =
+{
+	{
+		tlGruntSmartSidestep,
+		ARRAYSIZE ( tlGruntSmartSidestep ),
+		bits_COND_NEW_ENEMY			|
+		bits_COND_ENEMY_DEAD		|
+		bits_COND_CAN_RANGE_ATTACK1	|
+		bits_COND_CAN_MELEE_ATTACK1	|
+		bits_COND_GRUNT_TAKE_COVER	|
+		bits_COND_HEAR_SOUND,
+
+		bits_SOUND_DANGER,
+		"Smart Sidestep"
+	},
+};
+
 Task_t	tlGruntSmartReload[] =
 {
 	{ TASK_STOP_MOVING,				(float)0					},
@@ -2381,6 +2518,9 @@ DEFINE_CUSTOM_SCHEDULES( CHGrunt )
 	slGruntSmartReload,
 	slGruntSmartAdvance,
 	slGruntSmartSearch,
+	slGruntSmartFlank,
+	slGruntSmartCoveringFire,
+	slGruntSmartSidestep,
 };
 
 IMPLEMENT_CUSTOM_SCHEDULES( CHGrunt, CSquadMonster );
@@ -2518,6 +2658,33 @@ void CHGrunt :: DebugMessage( const char *pszText )
 	}
 }
 
+void CHGrunt :: DebugBeam( const Vector &vecEnd, int r, int g, int b )
+{
+	if ( !mod_gruntdebug.value )
+		return;
+
+	MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
+		WRITE_BYTE( TE_BEAMPOINTS );
+		WRITE_COORD( pev->origin.x );
+		WRITE_COORD( pev->origin.y );
+		WRITE_COORD( pev->origin.z + 40 );
+		WRITE_COORD( vecEnd.x );
+		WRITE_COORD( vecEnd.y );
+		WRITE_COORD( vecEnd.z + 40 );
+		WRITE_SHORT( g_sModelIndexLaser );
+		WRITE_BYTE( 0 );	// start frame
+		WRITE_BYTE( 0 );	// framerate
+		WRITE_BYTE( 40 );	// life in 0.1 s
+		WRITE_BYTE( 8 );	// width
+		WRITE_BYTE( 0 );	// noise
+		WRITE_BYTE( r );
+		WRITE_BYTE( g );
+		WRITE_BYTE( b );
+		WRITE_BYTE( 200 );	// brightness
+		WRITE_BYTE( 0 );	// speed
+	MESSAGE_END();
+}
+
 //=========================================================
 // DebugShowState - what the soldier near the crosshair does,
 // also through walls
@@ -2585,6 +2752,21 @@ Schedule_t *CHGrunt :: GetSmartSchedule( void )
 	if ( HasConditions( bits_COND_ENEMY_OCCLUDED ) && !HasConditions( bits_COND_CAN_RANGE_ATTACK2 | bits_COND_CAN_MELEE_ATTACK1 ) )
 		return GetPressureSchedule();
 
+	if ( HasConditions( bits_COND_SEE_ENEMY ) )
+	{
+		// Both places for shooting are taken: go around instead of hiding
+		if ( HasConditions( bits_COND_CAN_RANGE_ATTACK1 ) && InSquad() && !SquadEnemySplit() &&
+			 ( MySquadLeader()->m_afSquadSlots & bits_SLOTS_HGRUNT_ENGAGE ) == bits_SLOTS_HGRUNT_ENGAGE )
+		{
+			Schedule_t *pFlank = GetFlankSchedule();
+			if ( pFlank )
+				return pFlank;
+		}
+
+		if ( !HasConditions( bits_COND_CAN_RANGE_ATTACK1 | bits_COND_CAN_RANGE_ATTACK2 | bits_COND_CAN_MELEE_ATTACK1 ) && !IsFireClear() )
+			return GetScheduleOfType( SCHED_GRUNT_SIDESTEP );
+	}
+
 	return NULL;
 }
 
@@ -2595,13 +2777,34 @@ Schedule_t *CHGrunt :: GetSmartSchedule( void )
 Schedule_t *CHGrunt :: GetPressureSchedule( void )
 {
 	const float flHidden = EnemyHiddenTime();
+	const BOOL fSquadSees = IsEnemySeenBySquad();
 
 	// Wait for the grenade to explode. Badly hurt soldiers and those who lost him hold their position.
-	if ( flHidden < GRUNT_ADVANCE_HIDDEN_TIME || gpGlobals->time < m_flNextAdvance || flHidden > GRUNT_SEARCH_TIME || IsBadlyHurt() )
+	if ( ( flHidden < GRUNT_ADVANCE_HIDDEN_TIME && !fSquadSees ) || gpGlobals->time < m_flNextAdvance || flHidden > GRUNT_SEARCH_TIME || IsBadlyHurt() )
 		return GetScheduleOfType( SCHED_STANDOFF );
 
 	if ( !OccupySlot( bits_SLOTS_HGRUNT_ENGAGE ) )
 		return NULL;	// original: stay and taunt
+
+	const BOOL fChecked = m_flLkpCheckedTime > m_flEnemyInfoTime;
+
+	if ( !fChecked )
+	{
+		// Someone is on his way: help him instead of running after him
+		if ( IsSquadMoving() && !fSquadSees && CanGiveCoveringFire() )
+		{
+			m_flNextCoveringFire = gpGlobals->time + 4;
+			DebugMessage( "gives covering fire" );
+			return GetScheduleOfType( SCHED_GRUNT_COVERING_FIRE );
+		}
+
+		Schedule_t *pFlank = GetFlankSchedule();
+		if ( pFlank )
+			return pFlank;
+
+		if ( IsSquadMoving() )
+			return GetScheduleOfType( SCHED_STANDOFF );
+	}
 
 	// the next one follows later
 	for ( int i = 0; i < MAX_SQUAD_MEMBERS; i++ )
@@ -2611,7 +2814,7 @@ Schedule_t *CHGrunt :: GetPressureSchedule( void )
 			pGrunt->m_flNextAdvance = max( pGrunt->m_flNextAdvance, gpGlobals->time + 1.5f );
 	}
 
-	if ( m_flLkpCheckedTime > m_flEnemyInfoTime )
+	if ( fChecked )
 	{
 		DebugMessage( "searches" );
 		return GetScheduleOfType( SCHED_GRUNT_SEARCH );
@@ -2620,6 +2823,267 @@ Schedule_t *CHGrunt :: GetPressureSchedule( void )
 	DebugMessage( "advances to the last known position" );
 	m_iSentence = HGRUNT_SENT_CHARGE;
 	return GetScheduleOfType( SCHED_GRUNT_ADVANCE );
+}
+
+//=========================================================
+// GetFlankSchedule - NULL if he can not or should not
+//=========================================================
+Schedule_t *CHGrunt :: GetFlankSchedule( void )
+{
+	if ( !InSquad() || SquadCount() < 2 || IsBadlyHurt() || gpGlobals->time < m_flNextFlank || gpGlobals->time < m_flNextAdvance || IsSquadMoving() )
+		return NULL;
+
+	for ( int i = 0; i < MAX_SQUAD_MEMBERS; i++ )
+	{
+		CHGrunt *pGrunt = SquadGrunt( i );
+		if ( pGrunt )
+			pGrunt->m_flNextFlank = gpGlobals->time + GRUNT_FLANK_INTERVAL;
+	}
+
+	m_iSentence = HGRUNT_SENT_CHARGE;
+	return GetScheduleOfType( SCHED_GRUNT_FLANK );
+}
+
+// Someone else goes around or advances
+BOOL CHGrunt :: IsSquadMoving( void )
+{
+	for ( int i = 0; i < MAX_SQUAD_MEMBERS; i++ )
+	{
+		CHGrunt *pGrunt = SquadGrunt( i );
+		if ( pGrunt && pGrunt != this && ( pGrunt->m_pSchedule == slGruntSmartFlank || pGrunt->m_pSchedule == slGruntSmartAdvance ) )
+			return TRUE;
+	}
+	return FALSE;
+}
+
+BOOL CHGrunt :: IsEnemySeenBySquad( void )
+{
+	for ( int i = 0; i < MAX_SQUAD_MEMBERS; i++ )
+	{
+		CHGrunt *pGrunt = SquadGrunt( i );
+		if ( pGrunt && pGrunt != this && (CBaseEntity *)pGrunt->m_hEnemy == (CBaseEntity *)m_hEnemy && pGrunt->HasConditions( bits_COND_SEE_ENEMY ) )
+			return TRUE;
+	}
+	return FALSE;
+}
+
+//=========================================================
+// CanGiveCoveringFire - the shots have to end close to the
+// last known position
+//=========================================================
+BOOL CHGrunt :: CanGiveCoveringFire( void )
+{
+	if ( !FBitSet( pev->weapons, HGRUNT_9MMAR ) || m_cAmmoLoaded < GRUNT_COVERING_FIRE_AMMO || gpGlobals->time < m_flNextCoveringFire )
+		return FALSE;
+
+	const float flDist = ( m_vecEnemyLKP - pev->origin ).Length();
+	if ( flDist < 160 || flDist > 1500 || !IsFireClear() )
+		return FALSE;
+
+	TraceResult tr;
+	Vector vecTarget = m_vecEnemyLKP + Vector( 0, 0, 10 );
+	UTIL_TraceLine( GetGunPosition(), vecTarget, ignore_monsters, ignore_glass, ENT(pev), &tr );
+	return tr.flFraction == 1.0 || ( tr.vecEndPos - vecTarget ).Length() < 128;
+}
+
+//=========================================================
+// IsLineClear - no comrade in or next to the line of fire,
+// up to a little behind the target
+//=========================================================
+BOOL CHGrunt :: IsLineClear( const Vector &vecSrc, const Vector &vecTarget )
+{
+	if ( !InSquad() )
+		return TRUE;
+
+	const float flLength = ( vecTarget - vecSrc ).Length();
+	const Vector vecDir = ( vecTarget - vecSrc ).Normalize();
+
+	for ( int i = 0; i < MAX_SQUAD_MEMBERS; i++ )
+	{
+		CSquadMonster *pMember = MySquadLeader()->MySquadMember( i );
+		if ( !pMember || pMember == this || !pMember->IsAlive() )
+			continue;
+
+		const Vector vecDelta = pMember->Center() - vecSrc;
+		const float flAlong = DotProduct( vecDelta, vecDir );
+		if ( flAlong < 0 || flAlong > flLength + 128 )
+			continue;
+
+		// the shots spread
+		const Vector vecOff = vecDelta - vecDir * flAlong;
+		if ( vecOff.Length2D() < 24 + flAlong * 0.06 && fabs( vecOff.z ) < 48 + flAlong * 0.06 )
+			return FALSE;
+	}
+	return TRUE;
+}
+
+BOOL CHGrunt :: IsFireClear( void )
+{
+	if ( !SmartCombat() )
+		return NoFriendlyFire();
+
+	return IsLineClear( GetGunPosition(), HasConditions( bits_COND_ENEMY_OCCLUDED ) ? m_vecEnemyLKP : m_hEnemy->Center() );
+}
+
+//=========================================================
+// LeanTarget - BodyTarget takes a random height. If the player
+// leans around a corner, that is often behind the wall. Aim
+// at the lowest part of him that is not covered.
+//=========================================================
+Vector CHGrunt :: LeanTarget( const Vector &vecSrc )
+{
+	const Vector vecEyes = m_hEnemy->pev->view_ofs;
+	if ( vecEyes.x == 0 && vecEyes.y == 0 )
+		return m_hEnemy->BodyTarget( vecSrc );
+
+	TraceResult tr;
+	for ( float flPart = 0.6; flPart < 0.95; flPart += 0.2 )
+	{
+		Vector vecTarget = m_hEnemy->Center() + vecEyes * flPart;
+		UTIL_TraceLine( vecSrc, vecTarget, ignore_monsters, ignore_glass, ENT(pev), &tr );
+		if ( tr.flFraction == 1.0 )
+			return vecTarget;
+	}
+	return m_hEnemy->EyePosition();
+}
+
+Vector CHGrunt :: ShootDirection( const Vector &vecSrc )
+{
+	if ( !SmartCombat() )
+		return ShootAtEnemy( vecSrc );
+
+	if ( HasConditions( bits_COND_ENEMY_OCCLUDED ) )
+		return ( m_vecEnemyLKP + Vector( 0, 0, 10 ) - vecSrc ).Normalize();
+
+	return ( LeanTarget( vecSrc ) - m_hEnemy->pev->origin + m_vecEnemyLKP - vecSrc ).Normalize();
+}
+
+//=========================================================
+// FindSidestepSpot - a few steps to the side, out of the way
+// of the comrade
+//=========================================================
+BOOL CHGrunt :: FindSidestepSpot( void )
+{
+	const Vector vecEnemy = m_hEnemy->Center();
+	const Vector vecSide = CrossProduct( vecEnemy - pev->origin, Vector( 0, 0, 1 ) ).Normalize() * ( RANDOM_LONG( 0, 1 ) ? 64 : -64 );
+
+	for ( int i = 1; i <= 3; i++ )
+	{
+		for ( int iSign = 1; iSign >= -1; iSign -= 2 )
+		{
+			TraceResult tr;
+			Vector vecSpot = pev->origin + vecSide * ( i * iSign );
+			Vector vecGun = vecSpot + ( GetGunPosition() - pev->origin );
+
+			if ( IsSquadNear( vecSpot, 64 ) || !IsLineClear( vecGun, vecEnemy ) )
+				continue;
+			UTIL_TraceLine( vecGun, vecEnemy, ignore_monsters, ignore_glass, ENT(pev), &tr );
+			if ( tr.flFraction != 1.0 || CheckLocalMove( pev->origin, vecSpot, NULL, NULL ) != LOCALMOVE_VALID )
+				continue;
+			if ( MoveToLocation( ACT_RUN, 0, vecSpot ) )
+				return TRUE;
+		}
+	}
+
+	RouteClear();
+	return FALSE;
+}
+
+//=========================================================
+// FindFlankSpot - a node that sees the enemy from the side,
+// compared to the rest of the squad, with a way that does
+// not lead past him. Short and hidden ways are better.
+//=========================================================
+BOOL CHGrunt :: FindFlankSpot( void )
+{
+	if ( !WorldGraph.m_fGraphPresent || !WorldGraph.m_fGraphPointersSet )
+		return FALSE;
+
+	const int iMyNode = WorldGraph.FindNearestNode( pev->origin, this );
+	if ( iMyNode == NO_NODE )
+		return FALSE;
+
+	const Vector vecEnemy = HasConditions( bits_COND_ENEMY_OCCLUDED ) ? m_vecEnemyLKP : m_hEnemy->pev->origin;
+	const Vector vecEnemyEyes = vecEnemy + VEC_VIEW;
+	const int iHull = WorldGraph.HullIndex( this );
+	TraceResult tr;
+
+	// The front is where the others are
+	Vector2D vecFront( 0, 0 );
+	int i;
+	for ( i = 0; i < MAX_SQUAD_MEMBERS; i++ )
+	{
+		CHGrunt *pGrunt = SquadGrunt( i );
+		if ( pGrunt && pGrunt != this )
+			vecFront = vecFront + ( pGrunt->pev->origin - vecEnemy ).Make2D().Normalize();
+	}
+	if ( vecFront.Length() < 0.1 )
+		vecFront = ( pev->origin - vecEnemy ).Make2D();
+	vecFront = vecFront.Normalize();
+
+	const int iStart = RANDOM_LONG( 0, WorldGraph.m_cNodes - 1 );
+	int iBest = NO_NODE, iTraces = 0;
+	float flBest = 0;
+
+	for ( i = 0; i < WorldGraph.m_cNodes && iTraces < 80; i++ )
+	{
+		const int iNode = ( iStart + i ) % WorldGraph.m_cNodes;
+		const Vector &vecNode = WorldGraph.Node( iNode ).m_vecOrigin;
+		const float flDist = ( vecNode - vecEnemy ).Length();
+
+		if ( iNode == iMyNode || flDist < GRUNT_FLANK_MIN_DIST || flDist > GRUNT_FLANK_MAX_DIST )
+			continue;
+
+		// 50 to 150 degrees away from the others
+		const float flDot = DotProduct( ( vecNode - vecEnemy ).Make2D().Normalize(), vecFront );
+		if ( flDot > 0.64 || flDot < -0.87 || IsSquadNear( vecNode, 160 ) )
+			continue;
+
+		const float flPath = WorldGraph.PathLength( iMyNode, iNode, iHull, m_afCapability );
+		if ( flPath <= 0 || flPath > GRUNT_FLANK_MAX_PATH || ( iBest != NO_NODE && flPath >= flBest ) )
+			continue;
+
+		iTraces++;
+		UTIL_TraceLine( vecNode + Vector( 0, 0, 56 ), vecEnemyEyes, ignore_monsters, ignore_glass, ENT(pev), &tr );
+		if ( tr.flFraction != 1.0 )
+			continue;
+
+		int iPath[ MAX_PATH_SIZE ];
+		const int iCount = WorldGraph.FindShortestPath( iPath, iMyNode, iNode, iHull, m_afCapability );
+		float flScore = flPath;
+		BOOL fBad = iCount == 0;
+
+		for ( int j = 0; j < iCount && !fBad; j++ )
+		{
+			const Vector &vecStep = WorldGraph.Node( iPath[j] ).m_vecOrigin;
+			if ( ( vecStep - vecEnemy ).Length() < GRUNT_FLANK_MIN_DIST * 0.8 )
+			{
+				fBad = TRUE;
+				break;
+			}
+			iTraces++;
+			UTIL_TraceLine( vecStep + Vector( 0, 0, 56 ), vecEnemyEyes, ignore_monsters, ignore_glass, ENT(pev), &tr );
+			if ( tr.flFraction == 1.0 )
+				flScore += 200;
+		}
+
+		if ( !fBad && ( iBest == NO_NODE || flScore < flBest ) )
+		{
+			iBest = iNode;
+			flBest = flScore;
+		}
+	}
+
+	if ( iBest == NO_NODE || !MoveToLocation( ACT_RUN, 0, WorldGraph.Node( iBest ).m_vecOrigin ) )
+	{
+		RouteClear();
+		DebugMessage( "no way around the enemy" );
+		return FALSE;
+	}
+
+	DebugMessage( "goes around the enemy" );
+	DebugBeam( WorldGraph.Node( iBest ).m_vecOrigin, 80, 160, 255 );
+	return TRUE;
 }
 
 //=========================================================
@@ -2988,27 +3452,7 @@ BOOL CHGrunt :: FindSmartCover( void )
 			{
 				DebugMessage( UTIL_VarArgs( "%s cover %.0f units away, %s", iWanted == GRUNT_SPOT_HIDDEN ? "full" : "partial",
 					( spot.vecOrigin - pev->origin ).Length(), spot.iNode == NO_NODE ? "no node" : "node" ) );
-
-				MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
-					WRITE_BYTE( TE_BEAMPOINTS );
-					WRITE_COORD( pev->origin.x );
-					WRITE_COORD( pev->origin.y );
-					WRITE_COORD( pev->origin.z + 40 );
-					WRITE_COORD( spot.vecOrigin.x );
-					WRITE_COORD( spot.vecOrigin.y );
-					WRITE_COORD( spot.vecOrigin.z + 40 );
-					WRITE_SHORT( g_sModelIndexLaser );
-					WRITE_BYTE( 0 );	// start frame
-					WRITE_BYTE( 0 );	// framerate
-					WRITE_BYTE( 40 );	// life in 0.1 s
-					WRITE_BYTE( 8 );	// width
-					WRITE_BYTE( 0 );	// noise
-					WRITE_BYTE( iWanted == GRUNT_SPOT_HIDDEN ? 0 : 255 );
-					WRITE_BYTE( 255 );
-					WRITE_BYTE( 0 );
-					WRITE_BYTE( 200 );	// brightness
-					WRITE_BYTE( 0 );	// speed
-				MESSAGE_END();
+				DebugBeam( spot.vecOrigin, iWanted == GRUNT_SPOT_HIDDEN ? 0 : 255, 255, 0 );
 			}
 			return TRUE;
 		}
@@ -3435,6 +3879,23 @@ Schedule_t* CHGrunt :: GetScheduleOfType ( int Type )
 	case SCHED_GRUNT_SEARCH:
 		{
 			return &slGruntSmartSearch[ 0 ];
+		}
+	case SCHED_GRUNT_FLANK:
+		{
+			return &slGruntSmartFlank[ 0 ];
+		}
+	case SCHED_GRUNT_FLANK_FAILED:
+		{
+			return GetScheduleOfType( HasConditions( bits_COND_ENEMY_OCCLUDED ) ? SCHED_GRUNT_ADVANCE : SCHED_TAKE_COVER_FROM_ENEMY );
+		}
+	case SCHED_GRUNT_COVERING_FIRE:
+		{
+			m_fStanding = TRUE;
+			return &slGruntSmartCoveringFire[ 0 ];
+		}
+	case SCHED_GRUNT_SIDESTEP:
+		{
+			return &slGruntSmartSidestep[ 0 ];
 		}
 	case SCHED_GRUNT_FOUND_ENEMY:
 		{
