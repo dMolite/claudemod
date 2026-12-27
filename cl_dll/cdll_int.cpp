@@ -52,6 +52,7 @@ TeamFortressViewport *gViewPort = NULL;
 
 
 #include "particleman.h"
+#include "gl_core.h"
 CSysModule *g_hParticleManModule = NULL;
 IParticleMan *g_pParticleMan = NULL;
 
@@ -175,6 +176,7 @@ int CL_DLLEXPORT HUD_VidInit( void )
 {
 //	RecClHudVidInit();
 	gHUD.VidInit();
+	GLCore_VidInit();
 
 	VGui_Startup();
 
@@ -196,6 +198,8 @@ void CL_DLLEXPORT HUD_Init( void )
 //	RecClHudInit();
 	InitInput();
 	gHUD.Init();
+	GLCore_Init();
+	GLPost_Init();
 	Scheme_Init();
 }
 
@@ -212,6 +216,10 @@ redraw the HUD.
 int CL_DLLEXPORT HUD_Redraw( float time, int intermission )
 {
 //	RecClHudRedraw(time, intermission);
+
+	// 3D view is done, the HUD comes on top
+	GLCore_Probe( "HUD_Redraw" );
+	GLPost_Draw();
 
 	gHUD.Redraw( time, intermission );
 

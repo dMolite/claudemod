@@ -20,6 +20,7 @@
 
 #include "particleman.h"
 #include "tri.h"
+#include "gl_core.h"
 extern IParticleMan *g_pParticleMan;
 
 /*
@@ -32,6 +33,8 @@ Non-transparent triangles-- add them here
 void CL_DLLEXPORT HUD_DrawNormalTriangles( void )
 {
 //	RecClDrawNormalTriangles();
+
+	GLCore_Probe( "HUD_DrawNormalTriangles" );
 
 	gHUD.m_Spectator.DrawOverview();
 }
@@ -50,6 +53,8 @@ Render any triangles with transparent rendermode needs here
 void CL_DLLEXPORT HUD_DrawTransparentTriangles( void )
 {
 //	RecClDrawTransparentTriangles();
+
+	GLCore_Probe( "HUD_DrawTransparentTriangles" );
 
 #if defined( _TFC )
 	RunEventList();

@@ -49,6 +49,7 @@ void VectorAngles( const float *forward, float *angles );
 #include "r_studioint.h"
 #include "com_model.h"
 #include "kbutton.h"
+#include "gl_core.h"
 
 extern engine_studio_api_t IEngineStudio;
 
@@ -1638,6 +1639,8 @@ void V_CalcSpectatorRefdef ( struct ref_params_s * pparams )
 void CL_DLLEXPORT V_CalcRefdef( struct ref_params_s *pparams )
 {
 //	RecClCalcRefdef(pparams);
+
+	GLCore_Probe( "V_CalcRefdef" );
 
 	// intermission / finale rendering
 	if ( pparams->intermission )
