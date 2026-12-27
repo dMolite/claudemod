@@ -1,0 +1,48 @@
+// Weather of the Claude Mod, one line per map. Maps without a line stay as in the original.
+//
+// Format:   map   weather
+//
+//   rain <strength>             0 to 2, 1 = normal
+//   snow <strength>             0 to 2, 1 = normal, not together with rain
+//   wind <speed> <direction>    speed 0 to 500, direction 0 to 360 degrees (where the wind blows to)
+//   fog <start> <end> <r> <g> <b>
+//                               Clear up to start, nothing to see from end on (100 to 20000).
+//                               Color 0 to 255, best close to the color of the sky at the horizon.
+//                               Enemies see through fog, so do not make it too dense.
+//   none                        no weather
+//
+// Examples (without the slashes):
+//   c2a5e     rain 1   wind 120 90
+//   mymap     snow 1   wind 60 180
+//   mymap2    fog 200 4000 140 145 150   rain 0.6
+//   my*       rain 0.5              all maps that start with "my"
+//
+// Own maps can use the entity env_weather instead, key "weather" with the same words.
+// It goes before this file. Triggers switch it on and off, spawnflag 1 = starts off.
+//
+// A line with the exact name beats one with *. Lines with a mistake are
+// reported in the console and skipped.
+// After a change: load the map again, or type "mod_weathertest off" in the console.
+// To try something without the file: "mod_weathertest rain 1 wind 120 90"
+
+// Half-Life: first time at the surface, dusk
+c1a3b     rain 0.8   wind 120 60   fog 400 7000 62 48 62
+c1a3c     rain 0.8   wind 120 60   fog 400 7000 62 48 62
+
+// Dark desert, storm
+c3a1a     rain 1.3   wind 220 200   fog 300 6000 70 64 68
+
+// Night
+c2a2g     fog 300 6000 14 14 34
+c2a2h     fog 300 6000 14 14 34
+
+// Morning
+c2a4      fog 400 6500 112 102 106
+
+// Cliff
+c2a5a     fog 1000 11000 122 132 141
+
+// Xen
+c4a1      fog 500 8000 50 57 46
+c4a1a     fog 500 8000 50 57 46
+c4a1b     fog 500 8000 74 85 64

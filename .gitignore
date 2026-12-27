@@ -1,10 +1,12 @@
-# Nur Inhalte des SDK werden versioniert, alles andere wird ignoriert.
-# Neuer eigener Ordner im Hauptverzeichnis? Hier mit !/name/ freigeben.
+# Only SDK content is versioned, everything else is ignored.
+# New folder of your own in the root directory? Allow it here with !/name/.
 /*
 !/.gitignore
 !/.gitattributes
 !/LICENSE
 !/README.md
+!/FEATURELOG.md
+!/INSTALL.md
 !/cl_dll/
 !/common/
 !/devtools/
@@ -24,8 +26,9 @@
 !/ricochet/
 !/utils/
 
-# In game/ gehoeren nur diese beiden Ordner zum SDK
+# In game/ only the SDK folders and our mod folder are versioned
 /game/*
+!/game/claudemod/
 !/game/dmc/
 !/game/ricochet/
 
@@ -39,7 +42,7 @@
 *.VC.VC.opendb
 ipch/
 
-# Build-Ausgabe (lib/ und utils/*/lib enthalten mitgelieferte Libs und bleiben versioniert)
+# Build output (lib/ and utils/*/lib contain bundled libs and stay versioned)
 /projects/vs2010/Debug/
 /projects/vs2010/Release/
 /projects/vs2019/Debug/
