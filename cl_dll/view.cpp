@@ -50,6 +50,7 @@ void VectorAngles( const float *forward, float *angles );
 #include "com_model.h"
 #include "kbutton.h"
 #include "gl_core.h"
+#include "view_feel.h"
 
 extern engine_studio_api_t IEngineStudio;
 
@@ -824,6 +825,8 @@ void V_CalcNormalRefdef ( struct ref_params_s *pparams )
 			v_angles = pparams->viewangles;
 		}
 	}
+
+	ViewFeel_Apply( pparams, view );
 
 	// Update the latched view origin/angles here, this was
 	// previously done in V_CalcGunAngle but that happens
@@ -1636,6 +1639,27 @@ void V_CalcSpectatorRefdef ( struct ref_params_s * pparams )
 
 
 
+// Command mod_viewinfo: why is the weapon model not visible?
+static int		s_iViewPaused = 0;
+static int		s_iViewHealth = 0;
+static vec3_t	s_vecViewOrg;
+
+static void V_ViewInfo_f( void )
+{
+	cl_entity_t *view = gEngfuncs.GetViewModel();
+	if ( !view )
+		return;
+
+	const float flTime = gEngfuncs.GetClientTime();
+	gEngfuncs.Con_Printf( "paused %d, health %d, third person %d\n", s_iViewPaused, s_iViewHealth, CL_IsThirdPerson() );
+	gEngfuncs.Con_Printf( "model %s\n", view->model ? view->model->name : "NONE" );
+	gEngfuncs.Con_Printf( "sequence %d, started %.3f, now %.3f, running %.3f s\n",
+		view->curstate.sequence, view->curstate.animtime, flTime, flTime - view->curstate.animtime );
+	gEngfuncs.Con_Printf( "rendermode %d, amount %d, offset from eye %.1f %.1f %.1f\n",
+		view->curstate.rendermode, view->curstate.renderamt,
+		view->origin[0] - s_vecViewOrg[0], view->origin[1] - s_vecViewOrg[1], view->origin[2] - s_vecViewOrg[2] );
+}
+
 void CL_DLLEXPORT V_CalcRefdef( struct ref_params_s *pparams )
 {
 //	RecClCalcRefdef(pparams);
@@ -1655,6 +1679,10 @@ void CL_DLLEXPORT V_CalcRefdef( struct ref_params_s *pparams )
 	{
 		V_CalcNormalRefdef ( pparams );
 	}
+
+	s_iViewPaused = pparams->paused;
+	s_iViewHealth = pparams->health;
+	VectorCopy( pparams->vieworg, s_vecViewOrg );
 
 /*
 // Example of how to overlay the whole screen with red at 50 % alpha
@@ -1712,6 +1740,8 @@ V_Init
 void V_Init (void)
 {
 	gEngfuncs.pfnAddCommand ("centerview", V_StartPitchDrift );
+	gEngfuncs.pfnAddCommand ("mod_viewinfo", V_ViewInfo_f );
+	ViewFeel_Init();
 
 	scr_ofsx			= gEngfuncs.pfnRegisterVariable( "scr_ofsx","0", 0 );
 	scr_ofsy			= gEngfuncs.pfnRegisterVariable( "scr_ofsy","0", 0 );

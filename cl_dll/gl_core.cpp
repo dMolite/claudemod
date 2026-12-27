@@ -121,10 +121,10 @@ void GLCore_Probe( const char *pszWhere )
 //-----------------------------------------------------------------------------
 // Setup
 //-----------------------------------------------------------------------------
-static GLuint GLCore_CompileShader( const char *pszName, GLenum iType, const char *pszSource )
+static GLuint GLCore_CompileShader( const char *pszName, GLenum iType, const char *pszSource, int iLength )
 {
 	GLuint iShader = glCreateShader( iType );
-	glShaderSource( iShader, 1, &pszSource, NULL );
+	glShaderSource( iShader, 1, &pszSource, &iLength );
 	glCompileShader( iShader );
 
 	GLint bOk = GL_FALSE;
@@ -133,8 +133,7 @@ static GLuint GLCore_CompileShader( const char *pszName, GLenum iType, const cha
 	{
 		char szLog[512] = "";
 		glGetShaderInfoLog( iShader, sizeof( szLog ), NULL, szLog );
-		gEngfuncs.Con_Printf( "Shader %s (%s): %s\n", pszName,
-			iType == GL_VERTEX_SHADER ? "vertex" : "fragment", szLog );
+		gEngfuncs.Con_Printf( "Shader %s: %s\n", pszName, szLog );
 		glDeleteShader( iShader );
 		return 0;
 	}
@@ -142,10 +141,32 @@ static GLuint GLCore_CompileShader( const char *pszName, GLenum iType, const cha
 	return iShader;
 }
 
-unsigned int GLCore_CreateProgram( const char *pszName, const char *pszVertex, const char *pszFragment )
+static GLuint GLCore_LoadShader( const char *pszFile, GLenum iType )
 {
-	GLuint iVertex = GLCore_CompileShader( pszName, GL_VERTEX_SHADER, pszVertex );
-	GLuint iFragment = GLCore_CompileShader( pszName, GL_FRAGMENT_SHADER, pszFragment );
+	int iLength = 0;
+	byte *pFile = gEngfuncs.COM_LoadFile( (char *)pszFile, 5, &iLength );
+	if ( !pFile )
+	{
+		gEngfuncs.Con_Printf( "Shader %s: file not found\n", pszFile );
+		return 0;
+	}
+
+	// Editors may add a UTF-8 mark, GLSL does not accept it
+	const char *pszSource = (const char *)pFile;
+	if ( iLength >= 3 && !memcmp( pszSource, "\xEF\xBB\xBF", 3 ) )
+	{
+		pszSource += 3;
+		iLength -= 3;
+	}
+
+	GLuint iShader = GLCore_CompileShader( pszFile, iType, pszSource, iLength );
+	gEngfuncs.COM_FreeFile( pFile );
+	return iShader;
+}
+
+// Takes ownership of the shaders, 0 is allowed
+static GLuint GLCore_LinkProgram( const char *pszName, GLuint iVertex, GLuint iFragment )
+{
 	GLuint iProgram = 0;
 
 	if ( iVertex && iFragment )
@@ -173,6 +194,13 @@ unsigned int GLCore_CreateProgram( const char *pszName, const char *pszVertex, c
 	return iProgram;
 }
 
+unsigned int GLCore_LoadProgram( const char *pszVertexFile, const char *pszFragmentFile )
+{
+	const GLuint iVertex = GLCore_LoadShader( pszVertexFile, GL_VERTEX_SHADER );
+	const GLuint iFragment = GLCore_LoadShader( pszFragmentFile, GL_FRAGMENT_SHADER );
+	return GLCore_LinkProgram( pszFragmentFile, iVertex, iFragment );
+}
+
 static bool GLCore_Setup( void )
 {
 	const GLenum iError = glewInit();
@@ -188,13 +216,19 @@ static bool GLCore_Setup( void )
 		return false;
 	}
 
-	s_iMarker = GLCore_CreateProgram( "marker",
+	// Not an effect, stays in the code: must work even without any shader file
+	static const char *pszVertex =
 		"#version 130\n"
 		"uniform float u_ModMarker;\n"
-		"void main() { gl_Position = vec4( u_ModMarker ); }\n",
+		"void main() { gl_Position = vec4( u_ModMarker ); }\n";
+	static const char *pszFragment =
 		"#version 130\n"
 		"out vec4 color;\n"
-		"void main() { color = vec4( 1.0 ); }\n" );
+		"void main() { color = vec4( 1.0 ); }\n";
+
+	s_iMarker = GLCore_LinkProgram( "marker",
+		GLCore_CompileShader( "marker", GL_VERTEX_SHADER, pszVertex, (int)strlen( pszVertex ) ),
+		GLCore_CompileShader( "marker", GL_FRAGMENT_SHADER, pszFragment, (int)strlen( pszFragment ) ) );
 
 	return s_iMarker != 0;
 }
@@ -249,16 +283,49 @@ void GLCore_Init( void )
 //-----------------------------------------------------------------------------
 CGLStateGuard::CGLStateGuard( void )
 {
-	// All enables, blending, colour mask, depth, stencil, polygon mode
-	glPushAttrib( GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT | GL_POLYGON_BIT );
+	// All enables, blending, colour mask, depth, stencil, polygon mode, viewport
+	glPushAttrib( GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT | GL_POLYGON_BIT | GL_VIEWPORT_BIT );
 
 	// Not part of glPushAttrib
 	glGetIntegerv( GL_CURRENT_PROGRAM, &m_iProgram );
 	glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &m_iVertexArray );
+	glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &m_iDrawFramebuffer );
+	glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &m_iReadFramebuffer );
+	glGetIntegerv( GL_PIXEL_UNPACK_BUFFER_BINDING, &m_iUnpackBuffer );
+	glGetIntegerv( GL_ACTIVE_TEXTURE, &m_iActiveTexture );
+
+	for ( int i = 0; i < GLSTATE_TEXTURE_UNITS; i++ )
+	{
+		glActiveTexture( GL_TEXTURE0 + i );
+		glGetIntegerv( GL_TEXTURE_BINDING_2D, &m_iTextures[i] );
+
+		// A sampler of the engine would override our filter settings
+		m_iSamplers[i] = 0;
+		if ( GLEW_VERSION_3_3 )
+		{
+			glGetIntegerv( GL_SAMPLER_BINDING, &m_iSamplers[i] );
+			glBindSampler( i, 0 );
+		}
+	}
+
+	// Otherwise glTexImage2D would read from the engine's buffer
+	glBindBuffer( GL_PIXEL_UNPACK_BUFFER, 0 );
 }
 
 CGLStateGuard::~CGLStateGuard( void )
 {
+	for ( int i = 0; i < GLSTATE_TEXTURE_UNITS; i++ )
+	{
+		glActiveTexture( GL_TEXTURE0 + i );
+		glBindTexture( GL_TEXTURE_2D, m_iTextures[i] );
+		if ( GLEW_VERSION_3_3 )
+			glBindSampler( i, m_iSamplers[i] );
+	}
+	glActiveTexture( m_iActiveTexture );
+
+	glBindBuffer( GL_PIXEL_UNPACK_BUFFER, m_iUnpackBuffer );
+	glBindFramebuffer( GL_DRAW_FRAMEBUFFER, m_iDrawFramebuffer );
+	glBindFramebuffer( GL_READ_FRAMEBUFFER, m_iReadFramebuffer );
 	glBindVertexArray( m_iVertexArray );
 	glUseProgram( m_iProgram );
 	glPopAttrib();
