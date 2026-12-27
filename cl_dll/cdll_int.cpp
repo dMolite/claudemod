@@ -53,6 +53,7 @@ TeamFortressViewport *gViewPort = NULL;
 
 #include "particleman.h"
 #include "gl_core.h"
+#include "impact_fx.h"
 CSysModule *g_hParticleManModule = NULL;
 IParticleMan *g_pParticleMan = NULL;
 
@@ -177,6 +178,7 @@ int CL_DLLEXPORT HUD_VidInit( void )
 //	RecClHudVidInit();
 	gHUD.VidInit();
 	GLCore_VidInit();
+	ImpactFX_VidInit();
 
 	VGui_Startup();
 
@@ -200,6 +202,7 @@ void CL_DLLEXPORT HUD_Init( void )
 	gHUD.Init();
 	GLCore_Init();
 	GLPost_Init();
+	ImpactFX_Init();
 	Scheme_Init();
 }
 
@@ -349,6 +352,7 @@ void CL_LoadParticleMan( void )
 
 		 // Add custom particle classes here BEFORE calling anything else or you will die.
 		 g_pParticleMan->AddCustomParticleClassSize ( sizeof ( CBaseParticle ) );
+		 ImpactFX_RegisterParticles();
 	}
 }
 

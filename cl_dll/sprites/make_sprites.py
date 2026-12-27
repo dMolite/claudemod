@@ -1,0 +1,111 @@
+"""Creates the particle sprites of the mod, no extra packages needed.
+
+    python make_sprites.py
+
+mod_dust.spr   soft puffs, 4 random shapes      (index alpha, coloured in code)
+mod_chip.spr   splinters and shards, 4 shapes   (index alpha, coloured in code)
+mod_spark.spr  glowing streak                   (additive)
+mod_glow.spr   round glow                       (additive)
+"""
+import math
+import os
+import random
+import struct
+
+ADDITIVE = 1
+INDEXALPHA = 2
+
+
+def write_sprite(name, size, tex_format, frames):
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4siiifiiifi", b"IDSP", 2, 2, tex_format,
+                            size * 0.7071, size, size, len(frames), 0.0, 1))
+        f.write(struct.pack("<h", 256))
+        if tex_format == INDEXALPHA:
+            f.write(bytes([255] * 768))
+        else:
+            f.write(bytes(v for i in range(256) for v in (i, i, i)))
+        for frame in frames:
+            f.write(struct.pack("<iiiii", 0, -size // 2, size // 2, size, size))
+            f.write(bytes(max(0, min(255, int(v * 255 + 0.5))) for v in frame))
+
+
+def smooth(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def noise(rng, size, cells):
+    g = [[rng.random() for _ in range(cells + 1)] for _ in range(cells + 1)]
+    out = []
+    for y in range(size):
+        for x in range(size):
+            fx, fy = x * cells / size, y * cells / size
+            ix, iy = int(fx), int(fy)
+            tx, ty = smooth(0, 1, fx - ix), smooth(0, 1, fy - iy)
+            a = g[iy][ix] * (1 - tx) + g[iy][ix + 1] * tx
+            b = g[iy + 1][ix] * (1 - tx) + g[iy + 1][ix + 1] * tx
+            out.append(a * (1 - ty) + b * ty)
+    return out
+
+
+def dust(rng, size):
+    layers = [(noise(rng, size, c), w) for c, w in ((4, 0.5), (8, 0.3), (16, 0.2))]
+    out = []
+    for i in range(size * size):
+        x, y = (i % size + 0.5) / size * 2 - 1, (i // size + 0.5) / size * 2 - 1
+        n = sum(layer[i] * w for layer, w in layers)
+        r = math.hypot(x, y)
+        out.append(smooth(1.0, 0.1, r + (n - 0.5) * 0.7) * (0.7 + 0.6 * n) * smooth(1.0, 0.8, r)
+                   if r < 1 else 0.0)
+    return out
+
+
+def chip(rng, size, corners, stretch):
+    pts = []
+    for i in range(corners):
+        a = (i + rng.uniform(-0.3, 0.3)) / corners * 2 * math.pi
+        r = rng.uniform(0.55, 0.85)
+        pts.append((math.cos(a) * r * stretch, math.sin(a) * r))
+    out = []
+    for i in range(size * size):
+        hits = 0
+        for s in range(16):
+            x = (i % size + (s % 4 + 0.5) / 4) / size * 2 - 1
+            y = (i // size + (s // 4 + 0.5) / 4) / size * 2 - 1
+            inside = False
+            for k in range(corners):
+                (x1, y1), (x2, y2) = pts[k], pts[k - 1]
+                if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+                    inside = not inside
+            hits += inside
+        out.append(hits / 16)
+    return out
+
+
+def spark(size):
+    out = []
+    for i in range(size * size):
+        x, y = (i % size + 0.5) / size * 2 - 1, (i // size + 0.5) / size
+        # bright head at the top, thin tail at the bottom
+        width = 0.12 + 0.5 * (1 - y)
+        fall = max(0.0, 1 - abs(x) / width) ** 2
+        out.append(fall * smooth(0.0, 0.12, y) * (1 - y) ** 0.7)
+    return out
+
+
+def glow(size):
+    out = []
+    for i in range(size * size):
+        r = math.hypot((i % size + 0.5) / size * 2 - 1, (i // size + 0.5) / size * 2 - 1)
+        out.append(max(0.0, 1 - r) ** 2.5)
+    return out
+
+
+rng = random.Random(25)
+write_sprite("mod_dust.spr", 64, INDEXALPHA, [dust(rng, 64) for _ in range(4)])
+write_sprite("mod_chip.spr", 32, INDEXALPHA,
+             [chip(rng, 32, 5, 1.0), chip(rng, 32, 6, 0.8), chip(rng, 32, 4, 0.35), chip(rng, 32, 5, 0.25)])
+write_sprite("mod_spark.spr", 32, ADDITIVE, [spark(32)])
+write_sprite("mod_glow.spr", 32, ADDITIVE, [glow(32)])

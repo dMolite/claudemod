@@ -79,6 +79,7 @@ HL1_OBJS = \
 	$(HL1_OBJ_DIR)/util.o \
 	$(HL1_OBJ_DIR)/view.o \
 	$(HL1_OBJ_DIR)/view_feel.o \
+	$(HL1_OBJ_DIR)/impact_fx.o \
 	$(HL1_OBJ_DIR)/vgui_int.o \
 	$(HL1_OBJ_DIR)/vgui_ClassMenu.o \
 	$(HL1_OBJ_DIR)/vgui_ConsolePanel.o \

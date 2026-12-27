@@ -25,6 +25,7 @@
 #include "eventscripts.h"
 #include "ev_hldm.h"
 #include "view_feel.h"
+#include "impact_fx.h"
 
 #include "r_efx.h"
 #include "event_api.h"
@@ -256,12 +257,13 @@ char *EV_HLDM_DamageDecal( physent_t *pe )
 	return decalname;
 }
 
-void EV_HLDM_GunshotDecalTrace( pmtrace_t *pTrace, char *decalName )
+void EV_HLDM_GunshotDecalTrace( pmtrace_t *pTrace, char *decalName, bool bParticles )
 {
 	int iRand;
 	physent_t *pe;
 
-	gEngfuncs.pEfxAPI->R_BulletImpactParticles( pTrace->endpos );
+	if ( bParticles )
+		gEngfuncs.pEfxAPI->R_BulletImpactParticles( pTrace->endpos );
 
 	iRand = gEngfuncs.pfnRandomLong(0,0x7FFF);
 	if ( iRand < (0x7fff/2) )// not every bullet makes a sound.
@@ -290,7 +292,7 @@ void EV_HLDM_GunshotDecalTrace( pmtrace_t *pTrace, char *decalName )
 	}
 }
 
-void EV_HLDM_DecalGunshot( pmtrace_t *pTrace, int iBulletType )
+void EV_HLDM_DecalGunshot( pmtrace_t *pTrace, int iBulletType, bool bParticles )
 {
 	physent_t *pe;
 
@@ -308,10 +310,50 @@ void EV_HLDM_DecalGunshot( pmtrace_t *pTrace, int iBulletType )
 		case BULLET_PLAYER_357:
 		default:
 			// smoke and decal
-			EV_HLDM_GunshotDecalTrace( pTrace, EV_HLDM_DamageDecal( pe ) );
+			EV_HLDM_GunshotDecalTrace( pTrace, EV_HLDM_DamageDecal( pe ), bParticles );
 			break;
 		}
 	}
+}
+
+// Draws dust, chips or sparks matching the texture that was hit.
+// Returns false if nothing was drawn, the engine effect is used then.
+static bool EV_HLDM_ImpactEffect( pmtrace_t *pTrace, float *vecSrc, float *vecEnd, int iBulletType )
+{
+	physent_t *pe = gEngfuncs.pEventAPI->EV_GetPhysent( pTrace->ent );
+
+	// Monsters and players bleed instead
+	if ( !pe || pe->solid != SOLID_BSP )
+		return false;
+
+	char szName[ CBTEXTURENAMEMAX ];
+	const char *pTextureName = gEngfuncs.pEventAPI->EV_TraceTexture( pTrace->ent, vecSrc, vecEnd );
+	char chTextureType = CHAR_TEX_CONCRETE;
+
+	if ( pTextureName )
+	{
+		if ( !_stricmp( pTextureName, "sky" ) )
+			return false;
+
+		// strip leading '-0' or '+0~' or '{' or '!'
+		if ( ( *pTextureName == '-' || *pTextureName == '+' ) && pTextureName[1] )
+			pTextureName += 2;
+
+		if ( *pTextureName == '{' || *pTextureName == '!' || *pTextureName == '~' || *pTextureName == ' ' )
+			pTextureName++;
+
+		strncpy( szName, pTextureName, sizeof( szName ) );
+		szName[ sizeof( szName ) - 1 ] = 0;
+		chTextureType = PM_FindTextureType( szName );
+	}
+
+	float flScale = 1.0f;
+	if ( iBulletType == BULLET_PLAYER_BUCKSHOT )
+		flScale = 0.45f; // many pellets at once
+	else if ( iBulletType == BULLET_PLAYER_357 )
+		flScale = 1.6f;
+
+	return ImpactFX_Bullet( pTrace->endpos, pTrace->plane.normal, chTextureType, flScale );
 }
 
 int EV_HLDM_CheckTracer( int idx, float *vecSrc, float *end, float *forward, float *right, int iBulletType, int iTracerFreq, int *tracerCount )
@@ -427,13 +469,15 @@ void EV_HLDM_FireBullets( int idx, float *forward, float *right, float *up, int 
 		// do damage, paint decals
 		if ( tr.fraction != 1.0 )
 		{
+			const bool bParticles = !EV_HLDM_ImpactEffect( &tr, vecSrc, vecEnd, iBulletType );
+
 			switch(iBulletType)
 			{
 			default:
 			case BULLET_PLAYER_9MM:		
 				
 				EV_HLDM_PlayTextureSound( idx, &tr, vecSrc, vecEnd, iBulletType );
-				EV_HLDM_DecalGunshot( &tr, iBulletType );
+				EV_HLDM_DecalGunshot( &tr, iBulletType, bParticles );
 			
 					break;
 			case BULLET_PLAYER_MP5:		
@@ -441,18 +485,18 @@ void EV_HLDM_FireBullets( int idx, float *forward, float *right, float *up, int 
 				if ( !tracer )
 				{
 					EV_HLDM_PlayTextureSound( idx, &tr, vecSrc, vecEnd, iBulletType );
-					EV_HLDM_DecalGunshot( &tr, iBulletType );
+					EV_HLDM_DecalGunshot( &tr, iBulletType, bParticles );
 				}
 				break;
 			case BULLET_PLAYER_BUCKSHOT:
 				
-				EV_HLDM_DecalGunshot( &tr, iBulletType );
+				EV_HLDM_DecalGunshot( &tr, iBulletType, bParticles );
 			
 				break;
 			case BULLET_PLAYER_357:
 				
 				EV_HLDM_PlayTextureSound( idx, &tr, vecSrc, vecEnd, iBulletType );
-				EV_HLDM_DecalGunshot( &tr, iBulletType );
+				EV_HLDM_DecalGunshot( &tr, iBulletType, bParticles );
 				
 				break;
 

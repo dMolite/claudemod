@@ -168,6 +168,7 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClCompile Include="..\..\cl_dll\vgui_teammenu.cpp" />
     <ClCompile Include="..\..\cl_dll\view.cpp" />
     <ClCompile Include="..\..\cl_dll\view_feel.cpp" />
+    <ClCompile Include="..\..\cl_dll\impact_fx.cpp" />
     <ClCompile Include="..\..\cl_dll\voice_status.cpp" />
     <ClCompile Include="..\..\common\parsemsg.cpp" />
     <ClCompile Include="..\..\external\GLEW\glew.c" />
@@ -229,6 +230,7 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClInclude Include="..\..\cl_dll\vgui_SpectatorPanel.h" />
     <ClInclude Include="..\..\cl_dll\view.h" />
     <ClInclude Include="..\..\cl_dll\view_feel.h" />
+    <ClInclude Include="..\..\cl_dll\impact_fx.h" />
     <ClInclude Include="..\..\cl_dll\wrect.h" />
     <ClInclude Include="..\..\common\parsemsg.h" />
     <ClInclude Include="..\..\game_shared\vgui_scrollbar2.h" />
@@ -257,8 +259,9 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
-  <!-- Copies only newer files, so shaders edited in the mod folder survive a build -->
+  <!-- Copies only newer files, so shaders and sprites edited in the mod folder survive a build -->
   <Target Name="CopyShaders" AfterTargets="Build">
     <Exec Command="xcopy /D /Y /I /Q &quot;..\..\cl_dll\gl_shaders\*.*&quot; &quot;..\..\..\game\mod\gl_shaders&quot;" />
+    <Exec Command="xcopy /D /Y /I /Q &quot;..\..\cl_dll\sprites\*.spr&quot; &quot;..\..\..\game\mod\sprites&quot;" />
   </Target>
 </Project>

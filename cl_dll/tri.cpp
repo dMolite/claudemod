@@ -21,6 +21,7 @@
 #include "particleman.h"
 #include "tri.h"
 #include "gl_core.h"
+#include "impact_fx.h"
 extern IParticleMan *g_pParticleMan;
 
 /*
@@ -61,5 +62,8 @@ void CL_DLLEXPORT HUD_DrawTransparentTriangles( void )
 #endif
 
 	if ( g_pParticleMan )
+	{
 		 g_pParticleMan->Update();
+		 ImpactFX_ParticlesUpdated();
+	}
 }
