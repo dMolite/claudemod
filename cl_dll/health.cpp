@@ -84,6 +84,7 @@ void CHudHealth::Reset( void )
 	{
 		m_dmg[i].fExpire = 0;
 	}
+	ModernHud_ClearPain();
 }
 
 int CHudHealth::VidInit(void)
@@ -246,8 +247,11 @@ void CHudHealth::CalcDamageDirection(vec3_t vecFrom)
 	if (!vecFrom[0] && !vecFrom[1] && !vecFrom[2])
 	{
 		m_fAttackFront = m_fAttackRear = m_fAttackRight = m_fAttackLeft = 0;
+		ModernHud_ClearPain();
 		return;
 	}
+
+	ModernHud_AddPain( vecFrom );
 
 
 	memcpy(vecOrigin, gHUD.m_vecOrigin, sizeof(vec3_t));
@@ -298,6 +302,13 @@ void CHudHealth::CalcDamageDirection(vec3_t vecFrom)
 
 int CHudHealth::DrawPain(float flTime)
 {
+	if ( ModernHud_Active() )
+	{
+		ModernHud_ShowPain();
+		m_fAttackFront = m_fAttackRear = m_fAttackRight = m_fAttackLeft = 0;
+		return 1;
+	}
+
 	if (!(m_fAttackFront || m_fAttackRear || m_fAttackLeft || m_fAttackRight))
 		return 1;
 
@@ -391,6 +402,13 @@ int CHudHealth::DrawDamage(float flTime)
 		if (m_bitsDamage & giDmgFlags[i])
 		{
 			pdmg = &m_dmg[i];
+			if ( i < MODERNHUD_DAMAGE_TYPES && ModernHud_Active() )
+			{
+				// The old position tells the order, the newest is at the bottom
+				const int iRow = giDmgHeight > 0 ? ( ScreenHeight - giDmgHeight * 2 - pdmg->y ) / giDmgHeight : 0;
+				ModernHud_AddDamage( i, max( iRow, 0 ), sqrt( min( a, 255 ) / 255.0f ) );
+				continue;
+			}
 			SPR_Set(gHUD.GetSprite(m_HUD_dmg_bio + i), r, g, b );
 			SPR_DrawAdditive(0, pdmg->x, pdmg->y, &gHUD.GetSpriteRect(m_HUD_dmg_bio + i));
 		}

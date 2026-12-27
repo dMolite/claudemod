@@ -8,6 +8,7 @@ uniform int u_Shape;	// see the SHAPE_ values in hud_modern.cpp
 uniform vec4 u_Rect;
 uniform vec4 u_Color;
 uniform float u_Radius;
+uniform vec2 u_Arc;		// direction (0 = up, clockwise) and half width in radians
 uniform float u_Soft;	// width of the edge in pixels
 
 in vec2 v_Pixel;
@@ -100,6 +101,109 @@ float ammo( int icon, vec2 p )
 	return min( d, seg( m, vec2( 0.32, 0.4 ), vec2( 0.72, 0.86 ), 0.07 ) );
 }
 
+// Repeats the shape around the centre, the result points along +y
+vec2 fold( vec2 p, float count )
+{
+	float part = 6.2831853 / count;
+	float a = mod( atan( p.x, -p.y ) + part * 0.5, part ) - part * 0.5;
+	return length( p ) * vec2( sin( a ), cos( a ) );
+}
+
+// Narrow at the top, round at the bottom, for drops and flames. y from -1 to 1
+float drop( vec2 p )
+{
+	float t = clamp( ( p.y + 1.0 ) * 0.5, 0.0, 1.0 );
+	return max( ( abs( p.x ) - 1.63 * pow( t, 1.2 ) * pow( 1.0 - t, 0.45 ) ) * 0.8, abs( p.y ) - 1.0 );
+}
+
+// Kinds of damage in the order of giDmgFlags, square from -1 to 1
+float damage( int icon, vec2 p )
+{
+	vec2 m = vec2( abs( p.x ), p.y );
+
+	if ( icon == 0 )	// poison: biohazard
+	{
+		float horns = 1e3, holes = 1e3;
+		for ( int i = 0; i < 3; i++ )
+		{
+			float a = float( i ) * 2.0943951;
+			vec2 q = vec2( cos( a ) * p.x - sin( a ) * p.y, sin( a ) * p.x + cos( a ) * p.y );
+			float inner = length( q - vec2( 0.0, -0.6 ) ) - 0.4;
+			horns = min( horns, max( length( q - vec2( 0.0, -0.46 ) ) - 0.5, -inner ) );
+			holes = min( holes, inner );
+		}
+		float d = max( horns, 0.13 - length( p ) );
+		float ring = abs( length( p ) - 0.5 ) - 0.075;
+		return min( d, max( ring, 0.07 - abs( holes ) ) );
+	}
+	if ( icon == 1 )	// acid: drop eats a hole
+	{
+		float d = drop( ( p - vec2( 0.0, -0.38 ) ) / 0.6 ) * 0.6;
+		float plate = box( p - vec2( 0.0, 0.72 ), vec2( 0.95, 0.24 ), 0.04 );
+		plate = max( plate, 0.4 - length( p - vec2( 0.0, 0.42 ) ) );
+		plate = max( plate, 0.17 - length( p - vec2( -0.42, 0.55 ) ) );
+		return min( d, max( plate, 0.14 - length( p - vec2( 0.45, 0.6 ) ) ) );
+	}
+	if ( icon == 2 )	// cold: snowflake
+	{
+		vec2 q = fold( p, 6.0 );
+		q.x = abs( q.x );
+		float d = seg( q, vec2( 0.0, 0.0 ), vec2( 0.0, 0.92 ), 0.07 );
+		return min( d, seg( q, vec2( 0.0, 0.5 ), vec2( 0.25, 0.74 ), 0.06 ) );
+	}
+	if ( icon == 3 )	// drowning: O2
+	{
+		vec2 q = p - vec2( -0.27, -0.1 );
+		float d = abs( length( q / vec2( 0.56, 0.72 ) ) - 1.0 ) * 0.6 - 0.11;
+		d = min( d, seg( p, vec2( 0.5, 0.4 ), vec2( 0.58, 0.29 ), 0.065 ) );
+		d = min( d, seg( p, vec2( 0.58, 0.29 ), vec2( 0.76, 0.29 ), 0.065 ) );
+		d = min( d, seg( p, vec2( 0.76, 0.29 ), vec2( 0.84, 0.42 ), 0.065 ) );
+		d = min( d, seg( p, vec2( 0.84, 0.42 ), vec2( 0.5, 0.88 ), 0.065 ) );
+		return min( d, seg( p, vec2( 0.5, 0.88 ), vec2( 0.9, 0.88 ), 0.065 ) );
+	}
+	if ( icon == 4 )	// heat: flame
+	{
+		vec2 q = vec2( p.x + 0.16 * sin( p.y * 4.2 ) * ( 1.0 - p.y ) * 0.6, p.y );
+		float d = drop( q );
+		d = min( d, drop( ( p - vec2( -0.5, 0.1 ) ) / vec2( 0.36, 0.55 ) ) * 0.36 );
+		d = min( d, drop( ( p - vec2( 0.52, 0.2 ) ) / vec2( 0.34, 0.5 ) ) * 0.34 );
+		return max( d, -drop( ( p - vec2( 0.03, 0.55 ) ) / vec2( 0.46, 0.42 ) ) * 0.42 );
+	}
+	if ( icon == 5 )	// nerve gas: mask
+	{
+		float d = ( length( ( p - vec2( 0.0, -0.17 ) ) / vec2( 0.74, 0.8 ) ) - 1.0 ) * 0.74;
+		d = max( d, 0.25 - length( m - vec2( 0.34, -0.2 ) ) );
+		d = max( d, 0.42 - length( p - vec2( 0.0, 0.56 ) ) );
+		float canister = length( p - vec2( 0.0, 0.6 ) ) - 0.34;
+		canister = max( canister, 0.045 - abs( abs( p.y - 0.6 ) - 0.1 ) + max( m.x - 0.2, 0.0 ) * -1.0 );
+		return min( d, canister );
+	}
+	if ( icon == 6 )	// radiation
+	{
+		float r = length( p );
+		vec2 q = fold( p, 3.0 );
+		float d = max( abs( q.x ) * 0.866 - q.y * 0.5, max( 0.32 - r, r - 0.96 ) );
+		return min( d, r - 0.18 );
+	}
+						// electric shock: warning sign
+	float d = tri( p, vec2( 0.0, -1.0 ), vec2( 1.08, 0.85 ), vec2( -1.08, 0.85 ) );
+	return min( abs( d + 0.07 ) - 0.07, ammo( 4, ( p - vec2( 0.0, 0.26 ) ) / 0.46 ) * 0.46 );
+}
+
+float flashlight( vec2 p, bool on )
+{
+	float d = box( p - vec2( -0.56, 0.0 ), vec2( 0.42, 0.19 ), 0.06 );
+	float cone = mix( 0.19, 0.4, clamp( ( p.x + 0.12 ) / 0.34, 0.0, 1.0 ) );
+	d = min( d, max( abs( p.y ) - cone, abs( p.x - 0.07 ) - 0.21 ) );
+	if ( on )
+	{
+		vec2 m = vec2( p.x, abs( p.y ) );
+		d = min( d, seg( m, vec2( 0.48, 0.0 ), vec2( 0.93, 0.0 ), 0.07 ) );
+		d = min( d, seg( m, vec2( 0.44, 0.32 ), vec2( 0.82, 0.62 ), 0.07 ) );
+	}
+	return d;
+}
+
 void main()
 {
 	vec2 size = u_Rect.zw;
@@ -127,6 +231,22 @@ void main()
 		float side = 0.84 * ( q.y < 0.0 ? 1.0 : sqrt( max( 0.0, 1.0 - q.y * q.y ) ) );
 		float top = -0.8 - 0.2 * ( 1.0 - min( q.x / 0.84, 1.0 ) );
 		d = max( q.x - side, max( top - q.y, q.y - 1.0 ) ) * size.x * 0.5;
+	}
+	else if ( u_Shape == 30 )	// arc that points to an attacker
+	{
+		float a = abs( mod( atan( p.x, -p.y ) - u_Arc.x + 3.1415927, 6.2831853 ) - 3.1415927 ) / u_Arc.y;
+		float thick = u_Radius * ( u_Arc.y > 3.0 ? 0.6 : 1.0 - a * a );
+		d = abs( length( p ) - size.x * 0.5 + u_Radius ) - thick;
+		if ( a >= 1.0 )
+			d = u_Soft;
+	}
+	else if ( u_Shape > 30 )
+	{
+		d = flashlight( p / ( size.y * 0.5 ), u_Shape == 32 ) * size.y * 0.5;
+	}
+	else if ( u_Shape >= 20 )
+	{
+		d = damage( u_Shape - 20, p / ( size.y * 0.5 ) ) * size.y * 0.5;
 	}
 	else if ( u_Shape > 4 )		// ammo symbols
 	{

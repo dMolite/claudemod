@@ -4198,7 +4198,9 @@ void CBasePlayer :: UpdateClientData( void )
 		if ( other )
 		{
 			CBaseEntity *pEntity = CBaseEntity::Instance(other);
-			if ( pEntity )
+			// Drowning, falling, lava and slime come from the world, whose center is the middle
+			// of the map. A trigger_hurt is all around the player. Both have no direction.
+			if ( pEntity && ENTINDEX( other ) != 0 && !FClassnameIs( pEntity->pev, "trigger_hurt" ) )
 				damageOrigin = pEntity->Center();
 		}
 

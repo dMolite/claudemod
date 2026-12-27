@@ -20,6 +20,7 @@
 
 #include "hud.h"
 #include "cl_util.h"
+#include "hud_modern.h"
 #include "parsemsg.h"
 
 #include <string.h>
@@ -104,6 +105,12 @@ int CHudFlashlight::Draw(float flTime)
 
 	if (!(gHUD.m_iWeaponBits & (1<<(WEAPON_SUIT)) ))
 		return 1;
+
+	if ( ModernHud_Active() )
+	{
+		ModernHud_SetFlashlight( m_fOn != 0, m_iBat );
+		return 1;
+	}
 
 	if (m_fOn)
 		a = 225;

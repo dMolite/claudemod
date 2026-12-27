@@ -1,6 +1,6 @@
 //=============================================================================
 //
-// Purpose: New look for health, armor, ammo, weapon menu and pickups, see hud_modern.h
+// Purpose: New look for health, armor, ammo, weapon menu, pickups, damage and flashlight, see hud_modern.h
 //
 // All sizes are for a screen height of 1080 and scaled to the real one.
 //
@@ -47,11 +47,24 @@ int HUD_GetWeaponAmmoIcon( int iId );
 #define PICKUP_FADE		0.6f	// seconds
 #define MAX_PICKUPS		16
 
+#define DAMAGE_BOTTOM	136.0f	// above health
+#define DAMAGE_SIZE		46.0f
+#define DAMAGE_ROW		62.0f
+
+#define PAIN_RADIUS		150.0f
+#define PAIN_TIME		1.0f	// seconds
+#define PAIN_NEAR		50.0f	// from everywhere if closer, like the old display
+#define MAX_PAINS		8
+
+#define FLASHLIGHT_BAR	110.0f
+#define FLASHLIGHT_LOW	20		// percent
+
 #define LOW_HEALTH		25
 #define LOW_CLIP		0.25f	// part of the clip
 
 // Shapes in fs_hud.frag
-enum { SHAPE_TEXT = 0, SHAPE_BOX, SHAPE_CROSS, SHAPE_SHIELD, SHAPE_AMMO }; // SHAPE_AMMO + ammoicon_t
+enum { SHAPE_TEXT = 0, SHAPE_BOX, SHAPE_CROSS, SHAPE_SHIELD, SHAPE_AMMO, // SHAPE_AMMO + ammoicon_t
+	SHAPE_DAMAGE = 20, SHAPE_ARC = 30, SHAPE_FLASHLIGHT, SHAPE_FLASHLIGHT_ON };
 
 struct color_t { float r, g, b; };
 static const color_t COLOR_NORMAL	= { 1.00f, 0.69f, 0.16f };
@@ -132,6 +145,16 @@ static float	s_flMenuOpen = 0.0f;	// 0-1, fades in
 static hudpickup_t	s_Pickups[MAX_PICKUPS];
 static int		s_iNumPickups;
 
+static int		s_iNumDamage;
+static struct { int iType, iRow; float flAlpha; } s_Damage[MODERNHUD_DAMAGE_TYPES];
+
+static bool		s_bPain;
+static struct { float vecFrom[3]; float flLeft; } s_Pains[MAX_PAINS];
+
+static bool		s_bFlashlight, s_bFlashlightOn;
+static int		s_iBattery;
+static float	s_flFlashlight = 0.0f;	// 0-1, hidden while it is off and full
+
 static bar_t	s_HealthBar, s_ArmorBar, s_ClipBar;
 static int		s_iLastWeapon = -1;
 static int		s_iSeenClip = 0;	// largest clip seen, if the weapon does not tell
@@ -146,8 +169,10 @@ void ModernHud_VidInit( void )
 {
 	s_HealthBar.bValid = s_ArmorBar.bValid = s_ClipBar.bValid = false;
 	s_bHealth = s_bArmor = s_bAmmo = false;
-	s_bMenu = false;
-	s_iNumWeapons = s_iNumPickups = 0;
+	s_bMenu = s_bPain = s_bFlashlight = false;
+	s_iNumWeapons = s_iNumPickups = s_iNumDamage = 0;
+	s_flFlashlight = 0.0f;
+	ModernHud_ClearPain();
 	s_iLastWeapon = -1;
 }
 
@@ -219,6 +244,53 @@ void ModernHud_AddPickup( const hudpickup_t &pickup )
 {
 	if ( s_iNumPickups < MAX_PICKUPS )
 		s_Pickups[s_iNumPickups++] = pickup;
+}
+
+void ModernHud_AddDamage( int iType, int iRow, float flAlpha )
+{
+	if ( iType < 0 || iType >= MODERNHUD_DAMAGE_TYPES || s_iNumDamage >= MODERNHUD_DAMAGE_TYPES )
+		return;
+	s_Damage[s_iNumDamage].iType = iType;
+	s_Damage[s_iNumDamage].iRow = iRow;
+	s_Damage[s_iNumDamage].flAlpha = flAlpha;
+	s_iNumDamage++;
+}
+
+void ModernHud_AddPain( const float *vecFrom )
+{
+	// The same attacker again, a free place or the oldest one
+	int iBest = 0;
+	for ( int i = 0; i < MAX_PAINS; i++ )
+	{
+		const float dx = s_Pains[i].vecFrom[0] - vecFrom[0], dy = s_Pains[i].vecFrom[1] - vecFrom[1];
+		if ( s_Pains[i].flLeft > 0.0f && dx * dx + dy * dy < 64.0f * 64.0f )
+		{
+			iBest = i;
+			break;
+		}
+		if ( s_Pains[i].flLeft < s_Pains[iBest].flLeft )
+			iBest = i;
+	}
+	for ( int j = 0; j < 3; j++ )
+		s_Pains[iBest].vecFrom[j] = vecFrom[j];
+	s_Pains[iBest].flLeft = PAIN_TIME;
+}
+
+void ModernHud_ClearPain( void )
+{
+	memset( s_Pains, 0, sizeof( s_Pains ) );
+}
+
+void ModernHud_ShowPain( void )
+{
+	s_bPain = true;
+}
+
+void ModernHud_SetFlashlight( bool bOn, int iBattery )
+{
+	s_bFlashlight = true;
+	s_bFlashlightOn = bOn;
+	s_iBattery = iBattery;
 }
 
 //-----------------------------------------------------------------------------
@@ -693,7 +765,7 @@ static void DrawPickup( const hudpickup_t &pickup, float flScreenWidth, float fl
 {
 	// A second column if the screen is too low
 	const float flRow = S( PICKUP_ROW );
-	const int iRows = max( 1, (int)( ( flScreenHeight - S( PICKUP_BOTTOM ) - S( MENU_Y ) ) / flRow ) );
+	const int iRows = max( 1, (int)( ( flScreenHeight - S( PICKUP_BOTTOM ) - S( MENU_Y + 60 ) ) / flRow ) );
 
 	const float flIn = min( max( pickup.flAge, 0.0f ) / 0.18f, 1.0f );
 	const float flFade = flIn * min( pickup.flTimeLeft / PICKUP_FADE, 1.0f );
@@ -732,12 +804,76 @@ static void DrawPickup( const hudpickup_t &pickup, float flScreenWidth, float fl
 		DrawAmmoIcon( pickup.iWeaponId, false, flRight - S( 16 ), flMiddle, S( 32 ), color, flAlpha );
 }
 
+static void DrawDamage( float flScreenHeight )
+{
+	const float flSize = S( DAMAGE_SIZE );
+	for ( int i = 0; i < s_iNumDamage; i++ )
+	{
+		const float x = S( MARGIN_X );
+		const float y = flScreenHeight - S( DAMAGE_BOTTOM ) - s_Damage[i].iRow * S( DAMAGE_ROW ) - flSize;
+		const float flAlpha = s_Damage[i].flAlpha;
+		DrawShape( SHAPE_BOX, x, y, flSize, flSize, COLOR_SHADOW, 0.5f * min( flAlpha * 2.0f, 1.0f ), S( 16 ), S( 40 ) );
+		DrawShape( SHAPE_DAMAGE + s_Damage[i].iType, x, y, flSize, flSize, COLOR_NORMAL, flAlpha );
+	}
+}
+
+static void DrawPain( float flCenterX, float flCenterY, float dt )
+{
+	const float flYaw = gHUD.m_vecAngles[1] * 3.14159265f / 180.0f;
+	const float flForwardX = cosf( flYaw ), flForwardY = sinf( flYaw );
+
+	for ( int i = 0; i < MAX_PAINS; i++ )
+	{
+		if ( s_Pains[i].flLeft <= 0.0f )
+			continue;
+
+		const float flFade = s_Pains[i].flLeft / PAIN_TIME;
+		s_Pains[i].flLeft -= dt;
+
+		const float dx = s_Pains[i].vecFrom[0] - gHUD.m_vecOrigin[0];
+		const float dy = s_Pains[i].vecFrom[1] - gHUD.m_vecOrigin[1];
+		const bool bNear = dx * dx + dy * dy <= PAIN_NEAR * PAIN_NEAR;
+		const float flFront = dx * flForwardX + dy * flForwardY;
+		const float flRight = dx * flForwardY - dy * flForwardX;
+
+		glUniform2f( glGetUniformLocation( s_iProgram, "u_Arc" ), bNear ? 0.0f : atan2f( flRight, flFront ), bNear ? 3.15f : 0.55f );
+		const float flRadius = S( PAIN_RADIUS ) + floorf( S( 14 ) * flFade * flFade );	// pulls together
+		DrawShape( SHAPE_ARC, flCenterX - flRadius, flCenterY - flRadius, flRadius * 2.0f, flRadius * 2.0f, COLOR_LOW,
+			( bNear ? 0.6f : 0.95f ) * min( flFade * 1.6f, 1.0f ), S( 9 ), max( 1.5f, S( 3 ) ) );
+	}
+}
+
+static void DrawFlashlight( float flRight, float dt )
+{
+	const bool bVisible = s_bFlashlightOn || s_iBattery < 99;
+	s_flFlashlight = min( max( s_flFlashlight + ( bVisible ? dt * 8.0f : -dt * 2.0f ), 0.0f ), 1.0f );
+	if ( s_flFlashlight <= 0.0f )
+		return;
+
+	const float w = S( FLASHLIGHT_BAR ), h = S( 30 );
+	const float x = flRight - w, y = S( MENU_Y );
+	color_t color;
+	float flAlpha;
+	GetStyle( s_iBattery < FLASHLIGHT_LOW, 0.0f, color, flAlpha );
+	flAlpha *= s_flFlashlight * ( s_bFlashlightOn ? 1.0f : 0.6f );
+
+	const float flBarY = y + h + S( 8 ), flBar = S( BAR_HEIGHT );
+	const float flFraction = min( max( s_iBattery / 100.0f, 0.0f ), 1.0f );
+	DrawShape( SHAPE_BOX, x - S( 8 ), y, w + S( 16 ), h + S( 14 ), COLOR_SHADOW, 0.42f * s_flFlashlight, S( 20 ), S( 56 ) );
+	DrawShape( s_bFlashlightOn ? SHAPE_FLASHLIGHT_ON : SHAPE_FLASHLIGHT, x, y + floorf( ( h - S( 48 ) ) * 0.5f ), S( 48 ), S( 48 ), color, flAlpha );
+	DrawNumber( s_Small, flRight - NumberWidth( s_Small, s_iBattery ), y + floorf( ( h - s_Small.iHeight ) * 0.5f ), s_iBattery, color, flAlpha );
+	DrawShape( SHAPE_BOX, x, flBarY, w, flBar, COLOR_SHADOW, 0.55f * s_flFlashlight, flBar * 0.5f );
+	DrawShape( SHAPE_BOX, x, flBarY, w, flBar, color, 0.16f * s_flFlashlight, flBar * 0.5f );
+	if ( flFraction > 0.0f )
+		DrawShape( SHAPE_BOX, x, flBarY, max( flBar, w * flFraction ), flBar, color, flAlpha, flBar * 0.5f );
+}
+
 void ModernHud_Draw( void )
 {
 	if ( !s_bMenu )
 		s_flMenuOpen = 0.0f;
 
-	if ( ( s_bHealth || s_bArmor || s_bAmmo || s_bMenu || s_iNumPickups ) && ModernHud_Active() )
+	if ( ( s_bHealth || s_bArmor || s_bAmmo || s_bMenu || s_iNumPickups || s_iNumDamage || s_bPain || s_bFlashlight ) && ModernHud_Active() )
 	{
 		CGLStateGuard guard;
 
@@ -779,6 +915,11 @@ void ModernHud_Draw( void )
 			glUniform2f( glGetUniformLocation( s_iProgram, "u_Screen" ), (float)viewport[2], (float)viewport[3] );
 
 			const float flBottom = viewport[3] - S( MARGIN_Y );
+			if ( s_bPain )
+				DrawPain( viewport[2] * 0.5f, viewport[3] * 0.5f, dt );
+			DrawDamage( (float)viewport[3] );
+			if ( s_bFlashlight )
+				DrawFlashlight( viewport[2] - S( MARGIN_X ), dt );
 			if ( s_bHealth || s_bArmor )
 				DrawHealthAndArmor( flBottom, dt );
 			if ( s_bAmmo )
@@ -790,8 +931,8 @@ void ModernHud_Draw( void )
 		}
 	}
 
-	s_bHealth = s_bArmor = s_bAmmo = s_bMenu = false;
-	s_iNumWeapons = s_iNumPickups = 0;
+	s_bHealth = s_bArmor = s_bAmmo = s_bMenu = s_bPain = s_bFlashlight = false;
+	s_iNumWeapons = s_iNumPickups = s_iNumDamage = 0;
 }
 
 #endif // _WIN32

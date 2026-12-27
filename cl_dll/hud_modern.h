@@ -1,6 +1,6 @@
 //=============================================================================
 //
-// Purpose: New look for health, armor, ammo, weapon menu and pickups, drawn with OpenGL.
+// Purpose: New look for health, armor, ammo, weapon menu, pickups, damage and flashlight, drawn with OpenGL.
 //
 // The old HUD elements still decide when something is visible. They hand their
 // values over instead of drawing sprites. If ModernHud_Active is false (software
@@ -74,6 +74,17 @@ void ModernHud_AddWeapon( const hudweapon_t &weapon );
 
 void ModernHud_AddPickup( const hudpickup_t &pickup );
 
+// Symbol of a kind of damage, iType counts like giDmgFlags. Row 0 is the lowest.
+#define MODERNHUD_DAMAGE_TYPES	8
+void ModernHud_AddDamage( int iType, int iRow, float flAlpha );
+
+// A hit from this place, stays for a moment and turns with the view
+void ModernHud_AddPain( const float *vecFrom );
+void ModernHud_ClearPain( void );
+void ModernHud_ShowPain( void );	// call every frame in which it is visible
+
+void ModernHud_SetFlashlight( bool bOn, int iBattery );
+
 // Draws and clears what was set, call after all other HUD elements
 void ModernHud_Draw( void );
 
@@ -88,6 +99,11 @@ inline void ModernHud_SetAmmo( int, int, int, int ) {}
 inline void ModernHud_SetWeaponMenu( int ) {}
 inline void ModernHud_AddWeapon( const hudweapon_t & ) {}
 inline void ModernHud_AddPickup( const hudpickup_t & ) {}
+inline void ModernHud_AddDamage( int, int, float ) {}
+inline void ModernHud_AddPain( const float * ) {}
+inline void ModernHud_ClearPain( void ) {}
+inline void ModernHud_ShowPain( void ) {}
+inline void ModernHud_SetFlashlight( bool, int ) {}
 inline void ModernHud_Draw( void ) {}
 
 #endif
