@@ -72,6 +72,7 @@ int HUD_GetWeaponCrosshair( int iId, bool bZoomed );
 #define TITLE_SIZE		44.0f	// chapter names
 #define TITLE_LINE		54.0f
 #define MAX_TEXTS		16
+#define LOGO_WIDTH		860.0f
 #define MAX_TEXT_COLORS	8192
 
 #define LOW_HEALTH		25
@@ -202,6 +203,9 @@ static int		s_iNumTexts = 0;
 static struct { float r, g, b, a; } s_TextColors[MAX_TEXT_COLORS];
 static int		s_iNumTextColors = 0;
 
+static bool		s_bLogo = false;
+static struct { float x, y, flWrite, flAlpha; } s_Logo;
+
 static bool		s_bCrosshair, s_bCrosshairTarget;
 static int		s_iCrosshair;
 
@@ -246,6 +250,7 @@ void ModernHud_VidInit( void )
 	s_flHitMark = 0.0f;
 	s_iTrain = s_iLastTrain = 0;
 	s_iNumTexts = s_iNumTextColors = 0;
+	s_bLogo = false;
 	s_iLastWeapon = -1;
 }
 
@@ -389,6 +394,15 @@ void ModernHud_AddTextColor( float r, float g, float b, float flAlpha )
 	s_TextColors[s_iNumTextColors].b = b;
 	s_TextColors[s_iNumTextColors].a = flAlpha;
 	s_iNumTextColors++;
+}
+
+void ModernHud_SetLogo( float x, float y, float flWrite, float flAlpha )
+{
+	s_bLogo = true;
+	s_Logo.x = x;
+	s_Logo.y = y;
+	s_Logo.flWrite = flWrite;
+	s_Logo.flAlpha = flAlpha;
 }
 
 void ModernHud_SetTrain( int iPosition )
@@ -896,6 +910,68 @@ static bool DrawImage( const char *pszList, const char *pszName, float x, float 
 	return true;
 }
 
+// The letters are the ones of the game, both halves of the picture put together again
+static void DrawLogo( float flScreenWidth, float flScreenHeight )
+{
+	// Pixels in the large version of the sprites
+	const float WIDTH = 1428.0f, HEIGHT = 90.0f;
+	static const struct { int iHalf; float flLeft, flRight; } letters[] =
+	{
+		{ 0, 0, 100 }, { 0, 110, 300 }, { 0, 320, 500 }, { 0, 520, 660 }, { 0, 670, 768 },		// H lambda L F -
+		{ 1, 0, 170 }, { 1, 180, 330 }, { 1, 350, 530 }, { 1, 540, 660 },						// L I F E
+	};
+	// Where the halves start, their empty border is cut off when they are loaded
+	static const struct { const char *pszName; float flStart, flCutX, flCutY; } halves[2] =
+	{
+		{ "title_half", 0.0f, 2.0f, 1.0f },
+		{ "title_life", 768.0f, 51.0f, 2.0f },
+	};
+	const int NUM_LETTERS = sizeof( letters ) / sizeof( letters[0] );
+
+	const float flWidth = min( S( LOGO_WIDTH ), flScreenWidth * 0.86f );
+	const float flScale = flWidth / WIDTH, flHeight = HEIGHT * flScale;
+	const float px = s_Logo.x, py = s_Logo.y;
+	float x = px == -1.0f ? ( flScreenWidth - flWidth ) * 0.5f : px < 0.0f ? ( 1.0f + px ) * flScreenWidth - flWidth : px * flScreenWidth;
+	float y = py == -1.0f ? ( flScreenHeight - flHeight ) * 0.5f : py < 0.0f ? ( 1.0f + py ) * flScreenHeight - flHeight : py * flScreenHeight;
+	x = floorf( max( 0.0f, min( x, flScreenWidth - flWidth ) ) );
+	y = floorf( max( 0.0f, min( y, flScreenHeight - flHeight ) ) );
+
+	const float flShadow = max( 1.0f, S( 2 ) );
+	for ( int i = 0; i < NUM_LETTERS; i++ )
+	{
+		const hudimage_t &image = HudImage_Get( "hud", halves[letters[i].iHalf].pszName );
+		if ( !image.iTexture )
+			return;
+
+		// One letter after the other, every one fades in softly
+		float flLetter = ( s_Logo.flWrite * ( NUM_LETTERS + 3.0f ) - i ) / 4.0f;
+		flLetter = max( 0.0f, min( flLetter, 1.0f ) );
+		const float flAlpha = flLetter * flLetter * ( 3.0f - 2.0f * flLetter ) * s_Logo.flAlpha;
+		if ( flAlpha <= 0.0f )
+			continue;
+
+		const float flCutX = halves[letters[i].iHalf].flCutX;
+		const float flFrom = max( letters[i].flLeft - flCutX, 0.0f );
+		const float flTo = min( letters[i].flRight - flCutX, (float)image.iWidth );
+		glBindTexture( GL_TEXTURE_2D, image.iTexture );
+		glUniform4f( glGetUniformLocation( s_iProgram, "u_TexRect" ), flFrom / image.iWidth, 0.0f, flTo / image.iWidth, 1.0f );
+
+		const float lx = x + ( halves[letters[i].iHalf].flStart + flCutX + flFrom ) * flScale;
+		const float ly = y + halves[letters[i].iHalf].flCutY * flScale;
+		const float lw = ( flTo - flFrom ) * flScale, lh = image.iHeight * flScale;
+		static const color_t white = { 1.0f, 1.0f, 1.0f };
+		DrawShape( SHAPE_TEXT, lx + flShadow, ly + flShadow, lw, lh, COLOR_SHADOW, flAlpha * 0.7f );
+		DrawShape( SHAPE_TEXT, lx, ly, lw, lh, i == 1 ? COLOR_NORMAL : white, flAlpha );
+	}
+
+	// The same line as under chapter names
+	const float flPart = s_Logo.flWrite * s_Logo.flWrite * ( 3.0f - 2.0f * s_Logo.flWrite );
+	const float flLength = flWidth * 0.5f * flPart, flThick = max( 2.0f, S( 4 ) );
+	const float flLineX = x + ( flWidth - flLength ) * 0.5f, flLineY = floorf( y + flHeight + S( 22 ) );
+	DrawShape( SHAPE_BOX, flLineX + 1.0f, flLineY + 1.0f, flLength, flThick, COLOR_SHADOW, s_Logo.flAlpha * 0.55f, flThick * 0.5f );
+	DrawShape( SHAPE_BOX, flLineX, flLineY, flLength, flThick, COLOR_NORMAL, s_Logo.flAlpha * 0.95f, flThick * 0.5f );
+}
+
 // Symbol of the ammo a weapon uses, centred
 static void DrawAmmoIcon( int iWeaponId, bool bSecondary, float flCenterX, float flCenterY, float flSize, const color_t &color, float flAlpha )
 {
@@ -1371,7 +1447,7 @@ void ModernHud_Draw( void )
 	if ( !bHitMark )
 		s_flHitMark = 0.0f;
 
-	if ( ( bHitMark || s_bCrosshair || s_bHealth || s_bArmor || s_bAmmo || s_bMenu || s_iNumPickups || s_iNumDamage || s_bPain || s_bFlashlight || s_iTrain || s_iNumTexts ) && ModernHud_Active() )
+	if ( ( bHitMark || s_bCrosshair || s_bHealth || s_bArmor || s_bAmmo || s_bMenu || s_iNumPickups || s_iNumDamage || s_bPain || s_bFlashlight || s_iTrain || s_iNumTexts || s_bLogo ) && ModernHud_Active() )
 	{
 		CGLStateGuard guard;
 
@@ -1430,6 +1506,8 @@ void ModernHud_Draw( void )
 				DrawAmmo( viewport[2] - S( MARGIN_X ), flBottom, dt );
 			for ( int i = 0; i < s_iNumPickups; i++ )
 				DrawPickup( s_Pickups[i], (float)viewport[2], (float)viewport[3] );
+			if ( s_bLogo )
+				DrawLogo( (float)viewport[2], (float)viewport[3] );
 			for ( int i = 0; i < s_iNumTexts; i++ )
 				DrawMessage( i, (float)viewport[2], (float)viewport[3] );
 			if ( s_bMenu )
@@ -1440,6 +1518,7 @@ void ModernHud_Draw( void )
 	s_bHealth = s_bArmor = s_bAmmo = s_bMenu = s_bPain = s_bFlashlight = s_bCrosshair = false;
 	s_iNumWeapons = s_iNumPickups = s_iNumDamage = 0;
 	s_iNumTexts = s_iNumTextColors = 0;
+	s_bLogo = false;
 	if ( !s_iTrain )
 		s_iLastTrain = 0;
 	s_iTrain = 0;

@@ -108,6 +108,10 @@ void ModernHud_SetFlashlight( bool bOn, int iBattery );
 void ModernHud_AddText( const char *pszText, float x, float y, bool bTitle );
 void ModernHud_AddTextColor( float r, float g, float b, float flAlpha );
 
+// The game title at the start of the game, x and y like above. flWrite goes from 0 to 1 while the
+// letters appear, flAlpha fades all of them.
+void ModernHud_SetLogo( float x, float y, float flWrite, float flAlpha );
+
 // Lever of a train: 1 stop, 2-4 forward, 5 back
 void ModernHud_SetTrain( int iPosition );
 
@@ -136,6 +140,7 @@ inline void ModernHud_ShowPain( void ) {}
 inline void ModernHud_SetFlashlight( bool, int ) {}
 inline void ModernHud_AddText( const char *, float, float, bool ) {}
 inline void ModernHud_AddTextColor( float, float, float, float ) {}
+inline void ModernHud_SetLogo( float, float, float, float ) {}
 inline void ModernHud_SetTrain( int ) {}
 inline bool ModernHud_CrosshairActive( void ) { return false; }
 inline void ModernHud_SetCrosshair( int, bool, bool ) {}

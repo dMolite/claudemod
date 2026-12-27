@@ -379,7 +379,16 @@ int CHudMessage::Draw( float fTime )
 		else
 		{
 			brightness = FadeBlend( m_pGameTitle->fadein, m_pGameTitle->fadeout, m_pGameTitle->holdtime, localTime );
+			drawn = 1;
+		}
 
+		if ( m_gameTitleTime > 0 && ModernHud_Active() )
+		{
+			const bool bWrite = localTime < m_pGameTitle->fadein;
+			ModernHud_SetLogo( m_pGameTitle->x, m_pGameTitle->y, bWrite ? brightness : 1.0f, bWrite ? 1.0f : brightness );
+		}
+		else if ( m_gameTitleTime > 0 )
+		{
 			int halfWidth = gHUD.GetSpriteRect(m_HUD_title_half).right - gHUD.GetSpriteRect(m_HUD_title_half).left;
 			int fullWidth = halfWidth + gHUD.GetSpriteRect(m_HUD_title_life).right - gHUD.GetSpriteRect(m_HUD_title_life).left;
 			int fullHeight = gHUD.GetSpriteRect(m_HUD_title_half).bottom - gHUD.GetSpriteRect(m_HUD_title_half).top;
@@ -393,8 +402,6 @@ int CHudMessage::Draw( float fTime )
 
 			SPR_Set( gHUD.GetSprite(m_HUD_title_life), brightness * m_pGameTitle->r1, brightness * m_pGameTitle->g1, brightness * m_pGameTitle->b1 );
 			SPR_DrawAdditive( 0, x + halfWidth, y, &gHUD.GetSpriteRect(m_HUD_title_life) );
-
-			drawn = 1;
 		}
 	}
 	// Fixup level transitions
