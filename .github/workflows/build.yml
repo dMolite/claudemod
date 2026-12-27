@@ -46,6 +46,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v8
         with:
           name: claudemod-windows
@@ -56,15 +58,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          cat > notes.md <<EOF
-          ## Install
-
-          1. Download \`claudemod-${TAG#v}-windows.zip\` below.
-          2. Extract it into your Half-Life folder, so that \`Half-Life\\claudemod\\liblist.gam\` exists.
-          3. Restart Steam and start "Claude Mod" from the library.
-
-          Needs Half-Life (25th Anniversary Update) from Steam.
-
-          [All features](https://github.com/$GH_REPO/blob/$TAG/FEATURELOG.md) · [Install guide](https://github.com/$GH_REPO/blob/$TAG/INSTALL.md)
-          EOF
+          sed -e "s|@REPO@|$GH_REPO|g" -e "s|@TAG@|$TAG|g" -e "s|@VERSION@|${TAG#v}|g" .github/release-notes.md > notes.md
           gh release create "$TAG" claudemod-*.zip --title "Claude Mod ${TAG#v}" --notes-file notes.md --verify-tag

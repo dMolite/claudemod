@@ -108,7 +108,7 @@ The rain uses `sound\ambience\rain.wav`. The file belongs to Counter-Strike and 
 
 ## Making a release
 
-GitHub Actions builds and packs every push to `main`; the zip is attached to the run. A tag also creates a release, its number becomes the version in `liblist.gam`:
+GitHub Actions builds and packs every push to `main`; the zip is attached to the run. A tag also creates a release, its number becomes the version in `liblist.gam`. The description comes from `.github/release-notes.md`, update its feature list first:
 
 ```bat
 git tag v0.2
