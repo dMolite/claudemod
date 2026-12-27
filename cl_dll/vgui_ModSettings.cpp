@@ -48,11 +48,12 @@ extern "C"
 
 enum settingtype_t { SETTING_SWITCH = 0, SETTING_SLIDER, SETTING_KEY };
 
-enum { GROUP_VIDEO = 0, GROUP_HUD, GROUP_WEAPONS, GROUP_LAMP, GROUP_MOVE, GROUP_ENEMIES, GROUP_KEYS, NUM_GROUPS };
+enum { GROUP_VIDEO = 0, GROUP_EFFECTS, GROUP_HUD, GROUP_WEAPONS, GROUP_LAMP, GROUP_MOVE, GROUP_ENEMIES, GROUP_KEYS, NUM_GROUPS };
 
 static const char *s_pszGroups[NUM_GROUPS] =
 {
 	"Video",
+	"Screen effects",
 	"HUD",
 	"Weapons, effects",
 	"Flashlight",
@@ -75,7 +76,7 @@ struct setting_t
 
 static const setting_t s_Settings[] =
 {
-	{ GROUP_VIDEO, SETTING_SWITCH, "mod_post", "Image effects", "Main switch for everything in this group", 1, 0, 1, 1, NULL },
+	{ GROUP_VIDEO, SETTING_SWITCH, "mod_post", "Image effects", "Main switch for this page and \"Screen effects\"", 1, 0, 1, 1, NULL },
 	{ GROUP_VIDEO, SETTING_SLIDER, "mod_brightness", "Brightness", "1 = normal", 1, 0.5f, 2, 0.05f, NULL },
 	{ GROUP_VIDEO, SETTING_SLIDER, "mod_contrast", "Contrast", "1 = normal", 1, 0.5f, 2, 0.05f, NULL },
 	{ GROUP_VIDEO, SETTING_SLIDER, "mod_saturation", "Saturation", "0 = black and white, 1 = normal", 1, 0, 2, 0.05f, NULL },
@@ -84,6 +85,10 @@ static const setting_t s_Settings[] =
 	{ GROUP_VIDEO, SETTING_SLIDER, "mod_bloom_threshold", "Bloom threshold", "Lower: more spots glow", 0.6f, 0, 0.95f, 0.05f, NULL },
 	{ GROUP_VIDEO, SETTING_SLIDER, "mod_vignette", "Vignette", "Dark edges of the image, 0 = off", 0.4f, 0, 1, 0.05f, NULL },
 	{ GROUP_VIDEO, SETTING_SLIDER, "mod_vignette_start", "Vignette start", "Higher: only the outer edge gets dark", 0.35f, 0, 0.95f, 0.05f, NULL },
+
+	{ GROUP_EFFECTS, SETTING_SLIDER, "mod_sharpen", "Sharpness", "0 = off, 0.4 = normal", 0.4f, 0, 1, 0.05f, NULL },
+	{ GROUP_EFFECTS, SETTING_SLIDER, "mod_water", "Water surface", "Reflections and ripples. 0 = original, 1 = normal", 1, 0, 2, 0.1f, NULL },
+	{ GROUP_EFFECTS, SETTING_SLIDER, "mod_underwater", "Under water", "Waves, soft edges and color. 0 = off, 1 = normal", 1, 0, 2, 0.1f, NULL },
 
 	{ GROUP_HUD, SETTING_SWITCH, "mod_hud", "New HUD", "Off: original display, also crosshair and hit marker", 1, 0, 1, 1, NULL },
 	{ GROUP_HUD, SETTING_SLIDER, "mod_hud_scale", "Size", "1 = normal", 1, 0.5f, 2, 0.05f, NULL },

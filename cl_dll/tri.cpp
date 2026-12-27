@@ -21,6 +21,7 @@
 #include "particleman.h"
 #include "tri.h"
 #include "gl_core.h"
+#include "water_surface.h"
 #include "impact_fx.h"
 #include "explosion_fx.h"
 #include "blood_fx.h"
@@ -39,6 +40,7 @@ void CL_DLLEXPORT HUD_DrawNormalTriangles( void )
 //	RecClDrawNormalTriangles();
 
 	GLCore_Probe( "HUD_DrawNormalTriangles" );
+	WaterSurface_DrawNormal();
 
 	gHUD.m_Spectator.DrawOverview();
 }
@@ -59,6 +61,7 @@ void CL_DLLEXPORT HUD_DrawTransparentTriangles( void )
 //	RecClDrawTransparentTriangles();
 
 	GLCore_Probe( "HUD_DrawTransparentTriangles" );
+	WaterSurface_DrawTransparent();
 
 #if defined( _TFC )
 	RunEventList();

@@ -246,6 +246,15 @@
     <ClCompile Include="..\..\cl_dll\gl_post.cpp">
       <Filter>Source Files\cl_dll</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\cl_dll\screen_fx.cpp">
+      <Filter>Source Files\cl_dll</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\cl_dll\water_map.cpp">
+      <Filter>Source Files\cl_dll</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\cl_dll\water_surface.cpp">
+      <Filter>Source Files\cl_dll</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\cl_dll\tri.cpp">
       <Filter>Source Files\cl_dll</Filter>
     </ClCompile>
@@ -494,6 +503,15 @@
     <ClInclude Include="..\..\cl_dll\gun_smoke.h">
       <Filter>Header Files\cl_dll</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\cl_dll\screen_fx.h">
+      <Filter>Header Files\cl_dll</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\cl_dll\water_map.h">
+      <Filter>Header Files\cl_dll</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\cl_dll\water_surface.h">
+      <Filter>Header Files\cl_dll</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\cl_dll\blood_fx.h">
       <Filter>Header Files\cl_dll</Filter>
     </ClInclude>
@@ -544,6 +562,9 @@
     <None Include="..\..\cl_dll\gl_shaders\fs_post_up.frag">
       <Filter>Shader Files</Filter>
     </None>
+    <None Include="..\..\cl_dll\gl_shaders\fs_water.frag">
+      <Filter>Shader Files</Filter>
+    </None>
     <None Include="..\..\cl_dll\gl_shaders\fs_world.frag">
       <Filter>Shader Files</Filter>
     </None>
@@ -554,6 +575,9 @@
       <Filter>Shader Files</Filter>
     </None>
     <None Include="..\..\cl_dll\gl_shaders\vs_post.vert">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="..\..\cl_dll\gl_shaders\vs_water.vert">
       <Filter>Shader Files</Filter>
     </None>
     <None Include="..\..\cl_dll\gl_shaders\vs_world.vert">

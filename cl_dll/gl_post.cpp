@@ -4,7 +4,7 @@
 //
 // 1. Copy the engine's picture into a texture (resolves MSAA)
 // 2. Bloom: keep the bright parts, shrink them step by step, add them up again
-// 3. Composite: bloom, colour correction and vignette back into the picture
+// 3. Composite: water waves, sharpening, bloom, colour correction and vignette back into the picture
 //
 //=============================================================================
 #ifdef _WIN32
@@ -14,6 +14,7 @@
 #include "hud.h"
 #include "cl_util.h"
 #include "gl_core.h"
+#include "screen_fx.h"
 
 static cvar_t	*mod_post = NULL;
 static cvar_t	*mod_vignette = NULL;
@@ -65,6 +66,7 @@ static const program_t s_Programs[] =
 static const int NUM_PROGRAMS = sizeof( s_Programs ) / sizeof( s_Programs[0] );
 
 static bool s_bReload = false;
+static bool s_bPicture = false;		// s_Scene holds the last frame
 
 // Reloads our shaders at the next frame and those of the engine
 static void GLPost_ReloadShaders_f( void )
@@ -87,6 +89,16 @@ void GLPost_Init( void )
 	mod_contrast = CVAR_CREATE( "mod_contrast", "1", FCVAR_ARCHIVE );
 	mod_saturation = CVAR_CREATE( "mod_saturation", "1", FCVAR_ARCHIVE );
 	mod_temperature = CVAR_CREATE( "mod_temperature", "0", FCVAR_ARCHIVE );
+}
+
+void GLPost_VidInit( void )
+{
+	s_bPicture = false;
+}
+
+unsigned int GLPost_LastPicture( void )
+{
+	return s_bPicture && s_iGeneration == GLCore_Generation() ? s_Scene.iTexture : 0;
 }
 
 static float CvarClamped( const cvar_t *pCvar, float flMin, float flMax )
@@ -245,6 +257,7 @@ static void GLPost_DrawBloom( void )
 
 void GLPost_Draw( void )
 {
+	s_bPicture = false;
 	if ( !mod_post || !mod_post->value || !GLCore_Ready() )
 		return;
 
@@ -275,6 +288,7 @@ void GLPost_Draw( void )
 	glBindFramebuffer( GL_DRAW_FRAMEBUFFER, s_Scene.iFramebuffer );
 	glBlitFramebuffer( viewport[0], viewport[1], viewport[0] + viewport[2], viewport[1] + viewport[3],
 		0, 0, viewport[2], viewport[3], GL_COLOR_BUFFER_BIT, GL_NEAREST );
+	s_bPicture = true;
 
 	float flBloom = CvarClamped( mod_bloom, 0.0f, 2.0f );
 	if ( s_iBloomLevels == 0 )
@@ -298,6 +312,14 @@ void GLPost_Draw( void )
 		CvarClamped( mod_saturation, 0.0f, 4.0f ), CvarClamped( mod_temperature, -1.0f, 1.0f ) );
 	glUniform2f( glGetUniformLocation( s_iComposite, "u_Vignette" ),
 		CvarClamped( mod_vignette, 0.0f, 1.0f ), CvarClamped( mod_vignette_start, 0.0f, 0.95f ) );
+
+	const screenfx_t &fx = ScreenFX_Get();
+	glUniform2f( glGetUniformLocation( s_iComposite, "u_Texel" ), 1.0f / s_Scene.iWidth, 1.0f / s_Scene.iHeight );
+	glUniform1f( glGetUniformLocation( s_iComposite, "u_Sharpen" ), fx.flSharpen );
+	glUniform1f( glGetUniformLocation( s_iComposite, "u_Water" ), fx.flWater );
+	glUniform3fv( glGetUniformLocation( s_iComposite, "u_WaterTint" ), 1, fx.vecTint );
+	glUniform4fv( glGetUniformLocation( s_iComposite, "u_WavePhase" ), 1, fx.flPhase );
+
 	GLPost_BindTexture( 0, s_Scene.iTexture );
 	GLPost_BindTexture( 1, s_iBloomLevels ? s_Bloom[0].iTexture : 0 );
 	glDrawArrays( GL_TRIANGLES, 0, 3 );

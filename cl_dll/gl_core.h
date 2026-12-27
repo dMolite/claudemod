@@ -66,7 +66,11 @@ private:
 
 // Post processing, see gl_post.cpp
 void GLPost_Init( void );
+void GLPost_VidInit( void );
 void GLPost_Draw( void );
+
+// The 3D view of the last frame before the effects, 0 if there is none
+unsigned int GLPost_LastPicture( void );
 
 #else
 
@@ -74,6 +78,7 @@ inline void GLCore_Init( void ) {}
 inline void GLCore_VidInit( void ) {}
 inline void GLCore_Probe( const char * ) {}
 inline void GLPost_Init( void ) {}
+inline void GLPost_VidInit( void ) {}
 inline void GLPost_Draw( void ) {}
 
 #endif

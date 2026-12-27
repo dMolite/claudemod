@@ -54,6 +54,8 @@ TeamFortressViewport *gViewPort = NULL;
 
 #include "mod_particle.h"
 #include "gl_core.h"
+#include "screen_fx.h"
+#include "water_surface.h"
 #include "impact_fx.h"
 #include "explosion_fx.h"
 #include "gun_smoke.h"
@@ -189,6 +191,9 @@ int CL_DLLEXPORT HUD_VidInit( void )
 //	RecClHudVidInit();
 	gHUD.VidInit();
 	GLCore_VidInit();
+	ScreenFX_VidInit();
+	GLPost_VidInit();
+	WaterSurface_VidInit();
 	WorldLight_VidInit();
 	ImpactFX_VidInit();
 	ExplosionFX_VidInit();
@@ -220,6 +225,8 @@ void CL_DLLEXPORT HUD_Init( void )
 	gHUD.Init();
 	GLCore_Init();
 	GLPost_Init();
+	ScreenFX_Init();
+	WaterSurface_Init();
 	ImpactFX_Init();
 	ExplosionFX_Init();
 	GunSmoke_Init();
@@ -249,7 +256,9 @@ int CL_DLLEXPORT HUD_Redraw( float time, int intermission )
 
 	// 3D view is done, the HUD comes on top
 	GLCore_Probe( "HUD_Redraw" );
+	ScreenFX_Update( time );
 	GLPost_Draw();
+	WaterSurface_EndFrame();
 
 	gHUD.Redraw( time, intermission );
 	ModernHud_Draw();

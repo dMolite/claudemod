@@ -1,6 +1,6 @@
 #version 130
 
-// Claude Mod: Last step: bloom, colour correction and vignette, written back to the picture
+// Claude Mod: Last step: waves under water, sharpening, bloom, colour correction and vignette, written back to the picture
 // After a change: mod_reloadshaders
 
 uniform sampler2D u_Scene;
@@ -8,23 +8,92 @@ uniform sampler2D u_Bloom;
 uniform float u_BloomAmount;
 uniform vec4 u_Grade;	// brightness, contrast, saturation, temperature
 uniform vec2 u_Vignette;	// strength, start
+
+// From cl_dll/screen_fx.cpp. 0 = off, then the picture stays exactly the same.
+uniform vec2 u_Texel;		// size of a pixel
+uniform float u_Sharpen;	// 0 to 1
+uniform float u_Water;		// 0 to 2
+uniform vec3 u_WaterTint;
+uniform vec4 u_WavePhase;
+
+#define WAVE_SIZE		0.009	// longest shift in picture heights
+#define EDGE_BLUR		0.006	// radius in the corners, in picture heights
+
 in vec2 v_UV;
 out vec4 color;
 
+// The centre stays in place, otherwise the crosshair would not fit any more.
+// Nothing moves across the border either, so no edge of the picture gets visible.
+vec2 Waves( vec2 uv, float dist )
+{
+	float aspect = u_Texel.y / u_Texel.x;
+	vec2 p = vec2( uv.x * aspect, uv.y );
+	vec2 shift;
+	shift.x = 0.6 * sin( p.y * 9.0 + u_WavePhase.x ) + 0.4 * sin( p.y * 17.0 - p.x * 5.0 + u_WavePhase.y );
+	shift.y = 0.6 * sin( p.x * 8.0 + u_WavePhase.z ) + 0.4 * sin( p.x * 15.0 + p.y * 6.0 - u_WavePhase.w );
+	shift.x /= aspect;
+	shift *= smoothstep( vec2( 0.0 ), vec2( 0.08 ), min( uv, 1.0 - uv ) );
+	return uv + shift * ( WAVE_SIZE * u_Water * smoothstep( 0.02, 0.5, dist ) );
+}
+
+vec3 Blur( vec2 uv, float radius )
+{
+	vec2 r = vec2( radius * u_Texel.x / u_Texel.y, radius );
+	vec2 d = r * 0.70710678;
+	vec2 h = r * 0.5;
+	vec3 c = texture( u_Scene, uv ).rgb * 2.0;
+	c += texture( u_Scene, uv + vec2( h.x, 0.0 ) ).rgb + texture( u_Scene, uv - vec2( h.x, 0.0 ) ).rgb;
+	c += texture( u_Scene, uv + vec2( 0.0, h.y ) ).rgb + texture( u_Scene, uv - vec2( 0.0, h.y ) ).rgb;
+	c += texture( u_Scene, uv + d ).rgb + texture( u_Scene, uv - d ).rgb;
+	c += texture( u_Scene, uv + vec2( d.x, -d.y ) ).rgb + texture( u_Scene, uv + vec2( -d.x, d.y ) ).rgb;
+	return c / 10.0;
+}
+
+// Less where there is hardly room up to black or white. The result never leaves
+// the range of the neighbours, so edges get no bright or dark lines.
+vec3 Sharpen( vec3 c, vec2 uv, float amount )
+{
+	vec3 a = texture( u_Scene, uv + vec2( 0.0, u_Texel.y ) ).rgb;
+	vec3 b = texture( u_Scene, uv - vec2( 0.0, u_Texel.y ) ).rgb;
+	vec3 d = texture( u_Scene, uv + vec2( u_Texel.x, 0.0 ) ).rgb;
+	vec3 e = texture( u_Scene, uv - vec2( u_Texel.x, 0.0 ) ).rgb;
+	vec3 low = min( c, min( min( a, b ), min( d, e ) ) );
+	vec3 high = max( c, max( max( a, b ), max( d, e ) ) );
+
+	vec3 room = sqrt( clamp( min( low, 1.0 - high ) / max( high, 1.0 / 255.0 ), 0.0, 1.0 ) );
+	float w = -0.2 * amount * min( room.r, min( room.g, room.b ) );
+	return clamp( ( c + ( a + b + d + e ) * w ) / ( 1.0 + 4.0 * w ), low, high );
+}
+
 void main()
 {
-	vec3 c = texture( u_Scene, v_UV ).rgb;
+	// Distance is 0 in the centre and 1 in the corners
+	float dist = length( v_UV * 2.0 - 1.0 ) * 0.70710678;
+
+	vec2 uv = v_UV;
+	float blur = 0.0;
+	if ( u_Water > 0.0 )
+	{
+		uv = Waves( uv, dist );
+		blur = min( u_Water, 1.0 ) * smoothstep( 0.25, 0.9, dist );
+	}
+
+	vec3 c = texture( u_Scene, uv ).rgb;
+	if ( u_Sharpen > 0.0 )
+		c = Sharpen( c, uv, u_Sharpen * ( 1.0 - blur ) );
+	if ( blur > 0.0 )
+		c = mix( c, Blur( uv, EDGE_BLUR * blur ), min( blur * 4.0, 1.0 ) );
 
 	// Screen blend, does not burn out
-	vec3 bloom = clamp( texture( u_Bloom, v_UV ).rgb * u_BloomAmount, 0.0, 1.0 );
+	vec3 bloom = clamp( texture( u_Bloom, uv ).rgb * u_BloomAmount, 0.0, 1.0 );
 	c = 1.0 - ( 1.0 - c ) * ( 1.0 - bloom );
+	if ( u_Water > 0.0 )
+		c *= mix( vec3( 1.0 ), u_WaterTint, u_Water );
 	c *= u_Grade.x;
 	c = ( c - 0.4 ) * u_Grade.y + 0.4;
 	c = mix( vec3( dot( c, vec3( 0.299, 0.587, 0.114 ) ) ), c, u_Grade.z );
 	c *= vec3( 1.0 + 0.15 * u_Grade.w, 1.0, 1.0 - 0.15 * u_Grade.w );
 
-	// Distance is 0 in the centre and 1 in the corners
-	float dist = length( v_UV * 2.0 - 1.0 ) * 0.70710678;
 	c *= 1.0 - u_Vignette.x * smoothstep( u_Vignette.y, 1.0, dist );
 
 	// Less than half a colour step of noise, hides banding in dark gradients
