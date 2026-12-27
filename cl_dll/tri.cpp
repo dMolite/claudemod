@@ -61,6 +61,8 @@ void CL_DLLEXPORT HUD_DrawTransparentTriangles( void )
 	RunEventList();
 #endif
 
+	ImpactFX_DrawQueue();
+
 	if ( g_pParticleMan )
 	{
 		 g_pParticleMan->Update();

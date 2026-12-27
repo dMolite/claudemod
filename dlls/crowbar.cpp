@@ -156,6 +156,9 @@ void CCrowbar::PrimaryAttack()
 void CCrowbar::Smack( )
 {
 	DecalGunshot( &m_trHit, BULLET_PLAYER_CROWBAR );
+#ifndef CLIENT_DLL
+	SendImpact( &m_trHit, BULLET_PLAYER_CROWBAR, -1 );
+#endif
 }
 
 
@@ -231,6 +234,7 @@ int CCrowbar::Swing( int fFirst )
 
 		// hit
 		fDidHit = TRUE;
+		m_trHit.pHit = NULL; // set again below for walls, else Smack would use the last wall
 		CBaseEntity *pEntity = CBaseEntity::Instance(tr.pHit);
 
 		ClearMultiDamage( );

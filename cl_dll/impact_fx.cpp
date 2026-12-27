@@ -13,6 +13,7 @@
 #include "cl_entity.h"
 #include "triangleapi.h"
 #include "pm_materials.h"
+#include "r_efx.h"
 #include "impact_fx.h"
 
 #include <new>
@@ -20,6 +21,13 @@
 
 #define IMPACT_MAXAMOUNT	3.0f	// limit of mod_impacts
 #define IMPACT_OFFSET		1.0f	// start in front of the wall
+#define IMPACT_MAXQUEUE		64		// impacts from the server in one frame
+#define IMPACT_BUDGET		15.0f	// pistol impacts from the server per second at full amount
+#define IMPACT_BURST		10.0f	// that many may come at once
+#define IMPACT_MINTHIN		0.25f
+#define IMPACT_NEAR			700.0f	// full amount up to here
+#define IMPACT_FAR			3500.0f	// nothing to see behind this
+#define IMPACT_BEHIND		300.0f	// not drawn behind the player from here on
 #define IMPACT_MINLIGHT		0.25f	// dust and chips never get darker than this
 
 struct impact_t
@@ -60,7 +68,21 @@ static const impact_t s_Impacts[] =
 	{ CHAR_TEX_COMPUTER,  2, 12, 200, { 80, 80, 85 },        3, 0, 0.9f, { 60, 62, 66 },          8, { 150, 200, 255 } },
 };
 
-extern vec3_t v_origin; // last view origin
+extern vec3_t v_origin, v_angles; // last view
+
+struct queued_impact_t
+{
+	Vector	org;
+	Vector	normal;
+	char	chTexture;
+	float	flScale;
+	bool	bEngineEffect;
+};
+
+static queued_impact_t	s_Queue[IMPACT_MAXQUEUE];
+static int		s_iNumQueued = 0;
+static float	s_flBudget = IMPACT_BURST;
+static float	s_flBudgetTime = 0.0f;
 
 static cvar_t	*mod_impacts = NULL;
 static model_s	*s_pDust = NULL;
@@ -229,6 +251,10 @@ static model_s *LoadImpactSprite( const char *pszFile )
 
 void ImpactFX_VidInit( void )
 {
+	s_iNumQueued = 0;
+	s_flBudget = IMPACT_BURST;
+	s_flBudgetTime = 0.0f;
+
 	s_pDust = LoadImpactSprite( "sprites/mod_dust.spr" );
 	s_pChip = LoadImpactSprite( "sprites/mod_chip.spr" );
 	s_pSpark = LoadImpactSprite( "sprites/mod_spark.spr" );
@@ -246,7 +272,7 @@ void ImpactFX_ParticlesUpdated( void )
 	s_bUpdated = true;
 }
 
-bool ImpactFX_Bullet( const float *pos, const float *normal, char chTexture, float flScale )
+bool ImpactFX_Bullet( const float *pos, const float *normal, char chTexture, float flScale, float flThin )
 {
 	if ( !g_pParticleMan || !s_bUpdated || !mod_impacts || mod_impacts->value <= 0.0f )
 		return false;
@@ -271,7 +297,7 @@ bool ImpactFX_Bullet( const float *pos, const float *normal, char chTexture, flo
 			pImpact = &s_Impacts[i];
 	}
 
-	const float flAmount = ( mod_impacts->value > IMPACT_MAXAMOUNT ? IMPACT_MAXAMOUNT : mod_impacts->value ) * flScale;
+	const float flAmount = ( mod_impacts->value > IMPACT_MAXAMOUNT ? IMPACT_MAXAMOUNT : mod_impacts->value ) * flScale * flThin;
 	const float flSize = sqrtf( flScale );
 
 	// Dust and chips are lit once by the place they start at
@@ -354,4 +380,81 @@ bool ImpactFX_Bullet( const float *pos, const float *normal, char chTexture, flo
 	}
 
 	return true;
+}
+
+void ImpactFX_Queue( const float *pos, const float *normal, char chTexture, float flScale, bool bEngineEffect )
+{
+	if ( s_iNumQueued >= IMPACT_MAXQUEUE )
+		return;
+
+	queued_impact_t *q = &s_Queue[s_iNumQueued++];
+	q->org = Vector( pos[0], pos[1], pos[2] );
+	q->normal = Vector( normal[0], normal[1], normal[2] );
+	q->chTexture = chTexture;
+	q->flScale = flScale;
+	q->bEngineEffect = bEngineEffect;
+}
+
+//-----------------------------------------------------------------------------
+// Part of the particles for a place, 0 = can't be seen anyway
+//-----------------------------------------------------------------------------
+static float ThinByView( const Vector &org, const Vector &forward )
+{
+	const Vector vecTo = org - v_origin;
+	const float flDist = vecTo.Length();
+	if ( flDist > IMPACT_BEHIND && DotProduct( vecTo, forward ) < 0.0f )
+		return 0.0f;
+
+	// Zoom brings things closer
+	const float flSeen = gHUD.m_iFOV > 0 ? flDist * gHUD.m_iFOV / 90.0f : flDist;
+	if ( flSeen > IMPACT_FAR )
+		return 0.0f;
+	return flSeen > IMPACT_NEAR ? IMPACT_NEAR / flSeen : 1.0f;
+}
+
+void ImpactFX_DrawQueue( void )
+{
+	if ( !s_iNumQueued )
+		return;
+
+	// Refill the budget, the time jumps back after loading
+	const float flNow = gEngfuncs.GetClientTime();
+	const float dt = flNow - s_flBudgetTime;
+	s_flBudgetTime = flNow;
+	s_flBudget += dt < 0.0f ? IMPACT_BURST : dt * IMPACT_BUDGET;
+	if ( s_flBudget > IMPACT_BURST )
+		s_flBudget = IMPACT_BURST;
+
+	Vector forward, right, up;
+	gEngfuncs.pfnAngleVectors( v_angles, forward, right, up );
+
+	const bool bEnabled = mod_impacts && mod_impacts->value > 0.0f;
+
+	for ( int i = 0; i < s_iNumQueued; i++ )
+	{
+		queued_impact_t *q = &s_Queue[i];
+		if ( bEnabled )
+		{
+			float flThin = ThinByView( q->org, forward );
+			if ( flThin <= 0.0f )
+				continue;
+
+			// The emptier the budget, the fewer particles
+			flThin *= s_flBudget / IMPACT_BURST;
+			if ( flThin < IMPACT_MINTHIN )
+				flThin = IMPACT_MINTHIN;
+
+			if ( ImpactFX_Bullet( q->org, q->normal, q->chTexture, q->flScale, flThin ) )
+			{
+				s_flBudget -= q->flScale * flThin;
+				if ( s_flBudget < 0.0f )
+					s_flBudget = 0.0f;
+				continue;
+			}
+		}
+
+		if ( q->bEngineEffect )
+			gEngfuncs.pEfxAPI->R_BulletImpactParticles( q->org );
+	}
+	s_iNumQueued = 0;
 }

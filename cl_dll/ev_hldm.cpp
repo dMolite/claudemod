@@ -33,6 +33,8 @@
 #include "event_args.h"
 #include "in_defs.h"
 
+#include "parsemsg.h"
+
 #include <string.h>
 
 #include "r_studioint.h"
@@ -258,26 +260,30 @@ char *EV_HLDM_DamageDecal( physent_t *pe )
 	return decalname;
 }
 
+static void EV_HLDM_RicochetSound( const float *pos )
+{
+	int iRand = gEngfuncs.pfnRandomLong(0,0x7FFF);
+	if ( iRand < (0x7fff/2) )// not every bullet makes a sound.
+	{
+		switch( iRand % 5)
+		{
+		case 0:	gEngfuncs.pEventAPI->EV_PlaySound( -1, (float *)pos, 0, "weapons/ric1.wav", 1.0, ATTN_NORM, 0, PITCH_NORM ); break;
+		case 1:	gEngfuncs.pEventAPI->EV_PlaySound( -1, (float *)pos, 0, "weapons/ric2.wav", 1.0, ATTN_NORM, 0, PITCH_NORM ); break;
+		case 2:	gEngfuncs.pEventAPI->EV_PlaySound( -1, (float *)pos, 0, "weapons/ric3.wav", 1.0, ATTN_NORM, 0, PITCH_NORM ); break;
+		case 3:	gEngfuncs.pEventAPI->EV_PlaySound( -1, (float *)pos, 0, "weapons/ric4.wav", 1.0, ATTN_NORM, 0, PITCH_NORM ); break;
+		case 4:	gEngfuncs.pEventAPI->EV_PlaySound( -1, (float *)pos, 0, "weapons/ric5.wav", 1.0, ATTN_NORM, 0, PITCH_NORM ); break;
+		}
+	}
+}
+
 void EV_HLDM_GunshotDecalTrace( pmtrace_t *pTrace, char *decalName, bool bParticles )
 {
-	int iRand;
 	physent_t *pe;
 
 	if ( bParticles )
 		gEngfuncs.pEfxAPI->R_BulletImpactParticles( pTrace->endpos );
 
-	iRand = gEngfuncs.pfnRandomLong(0,0x7FFF);
-	if ( iRand < (0x7fff/2) )// not every bullet makes a sound.
-	{
-		switch( iRand % 5)
-		{
-		case 0:	gEngfuncs.pEventAPI->EV_PlaySound( -1, pTrace->endpos, 0, "weapons/ric1.wav", 1.0, ATTN_NORM, 0, PITCH_NORM ); break;
-		case 1:	gEngfuncs.pEventAPI->EV_PlaySound( -1, pTrace->endpos, 0, "weapons/ric2.wav", 1.0, ATTN_NORM, 0, PITCH_NORM ); break;
-		case 2:	gEngfuncs.pEventAPI->EV_PlaySound( -1, pTrace->endpos, 0, "weapons/ric3.wav", 1.0, ATTN_NORM, 0, PITCH_NORM ); break;
-		case 3:	gEngfuncs.pEventAPI->EV_PlaySound( -1, pTrace->endpos, 0, "weapons/ric4.wav", 1.0, ATTN_NORM, 0, PITCH_NORM ); break;
-		case 4:	gEngfuncs.pEventAPI->EV_PlaySound( -1, pTrace->endpos, 0, "weapons/ric5.wav", 1.0, ATTN_NORM, 0, PITCH_NORM ); break;
-		}
-	}
+	EV_HLDM_RicochetSound( pTrace->endpos );
 
 	pe = gEngfuncs.pEventAPI->EV_GetPhysent( pTrace->ent );
 
@@ -317,6 +323,24 @@ void EV_HLDM_DecalGunshot( pmtrace_t *pTrace, int iBulletType, bool bParticles )
 	}
 }
 
+// Size of an impact for ImpactFX
+static float EV_HLDM_ImpactScale( int iBulletType )
+{
+	switch ( iBulletType )
+	{
+	case BULLET_PLAYER_CROWBAR:
+		return 0.35f;
+	case BULLET_PLAYER_BUCKSHOT:
+		return 0.45f; // many pellets at once
+	case BULLET_MONSTER_12MM:
+		return 1.3f;
+	case BULLET_PLAYER_357:
+		return 1.6f;
+	default:
+		return 1.0f;
+	}
+}
+
 // Draws dust, chips or sparks matching the texture that was hit.
 // Returns false if nothing was drawn, the engine effect is used then.
 static bool EV_HLDM_ImpactEffect( pmtrace_t *pTrace, float *vecSrc, float *vecEnd, int iBulletType )
@@ -348,13 +372,46 @@ static bool EV_HLDM_ImpactEffect( pmtrace_t *pTrace, float *vecSrc, float *vecEn
 		chTextureType = PM_FindTextureType( szName );
 	}
 
-	float flScale = 1.0f;
-	if ( iBulletType == BULLET_PLAYER_BUCKSHOT )
-		flScale = 0.45f; // many pellets at once
-	else if ( iBulletType == BULLET_PLAYER_357 )
-		flScale = 1.6f;
+	return ImpactFX_Bullet( pTrace->endpos, pTrace->plane.normal, chTextureType, EV_HLDM_ImpactScale( iBulletType ) );
+}
 
-	return ImpactFX_Bullet( pTrace->endpos, pTrace->plane.normal, chTextureType, flScale );
+// Impact sent by SendImpact in dlls/weapons.cpp. Does the same as TE_GUNSHOTDECAL in the
+// engine, only the particles come from ImpactFX. For the crowbar there are just particles.
+static int MsgFunc_Impact( const char *pszName, int iSize, void *pbuf )
+{
+	vec3_t pos, normal;
+	int i;
+
+	BEGIN_READ( pbuf, iSize );
+	for ( i = 0; i < 3; i++ )
+		pos[i] = READ_COORD();
+	for ( i = 0; i < 3; i++ )
+		normal[i] = READ_CHAR() / 127.0f;
+	const char chTextureType = (char)READ_BYTE();
+	const int iBulletType = READ_BYTE();
+	const int iEntity = READ_SHORT();
+	const int iDecal = READ_BYTE();
+
+	const bool bCrowbar = iBulletType == BULLET_PLAYER_CROWBAR;
+	ImpactFX_Queue( pos, normal, chTextureType, EV_HLDM_ImpactScale( iBulletType ), !bCrowbar );
+
+	if ( bCrowbar )
+		return 1;
+
+	EV_HLDM_RicochetSound( pos );
+
+	if ( CVAR_GET_FLOAT( "r_decals" ) )
+	{
+		cl_entity_t *pEntity = gEngfuncs.GetEntityByIndex( iEntity );
+		if ( iEntity == 0 || ( pEntity && pEntity->model && pEntity->model->type == mod_brush ) )
+			gEngfuncs.pEfxAPI->R_DecalShoot( gEngfuncs.pEfxAPI->Draw_DecalIndex( iDecal ), iEntity, 0, pos, 0 );
+	}
+	return 1;
+}
+
+void EV_HLDM_HookMessages( void )
+{
+	gEngfuncs.pfnHookUserMsg( "Impact", MsgFunc_Impact );
 }
 
 int EV_HLDM_CheckTracer( int idx, float *vecSrc, float *end, float *forward, float *right, int iBulletType, int iTracerFreq, int *tracerCount )

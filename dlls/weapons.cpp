@@ -29,6 +29,7 @@
 #include "nodes.h"
 #include "soundent.h"
 #include "decals.h"
+#include "pm_materials.h"
 #include "gamerules.h"
 
 extern CGraph	WorldGraph;
@@ -51,6 +52,7 @@ ItemInfo CBasePlayerItem::ItemInfoArray[MAX_WEAPONS];
 AmmoInfo CBasePlayerItem::AmmoInfoArray[MAX_AMMO_SLOTS];
 
 extern int gmsgCurWeapon;
+extern int gmsgImpact;
 
 MULTIDAMAGE gMultiDamage;
 
@@ -158,8 +160,69 @@ int DamageDecal( CBaseEntity *pEntity, int bitsDamageType )
 	return pEntity->DamageDecal( bitsDamageType );
 }
 
+//
+// SendImpact - tells the clients near a hit what was hit, so they can draw it by material (mod_impacts).
+// Carries everything of TE_GUNSHOTDECAL, a client without the new effects draws the old one from it.
+// Only for hits the clients can't work out: shots of players are drawn by their weapon events.
+// decalNumber: not used for BULLET_PLAYER_CROWBAR, its decal is sent on its own.
+// Returns FALSE if nothing was sent.
+//
+BOOL SendImpact( TraceResult *pTrace, int iBulletType, int decalNumber )
+{
+	if ( pTrace->flFraction == 1.0 || !UTIL_IsValidEntity( pTrace->pHit ) )
+		return FALSE;
+
+	// Everything else bleeds
+	if ( VARS(pTrace->pHit)->solid != SOLID_BSP && VARS(pTrace->pHit)->movetype != MOVETYPE_PUSHSTEP )
+		return FALSE;
+
+	int index = 0;
+	if ( iBulletType != BULLET_PLAYER_CROWBAR )
+	{
+		if ( decalNumber < 0 || gDecals[ decalNumber ].index < 0 )
+			return FALSE;
+		index = gDecals[ decalNumber ].index;
+	}
+
+	// Look up the texture right at the hit
+	float vecStart[3], vecStop[3];
+	(pTrace->vecEndPos + pTrace->vecPlaneNormal * 4).CopyToArray( vecStart );
+	(pTrace->vecEndPos - pTrace->vecPlaneNormal * 4).CopyToArray( vecStop );
+	const char *pTextureName = TRACE_TEXTURE( pTrace->pHit, vecStart, vecStop );
+	if ( !pTextureName || !_stricmp( pTextureName, "sky" ) )
+		return FALSE;
+
+	// strip leading '-0' or '+0~' or '{' or '!'
+	if ( ( *pTextureName == '-' || *pTextureName == '+' ) && pTextureName[1] )
+		pTextureName += 2;
+	if ( *pTextureName == '{' || *pTextureName == '!' || *pTextureName == '~' || *pTextureName == ' ' )
+		pTextureName++;
+
+	char szName[ CBTEXTURENAMEMAX ];
+	strncpy( szName, pTextureName, sizeof( szName ) );
+	szName[ sizeof( szName ) - 1 ] = 0;
+
+	// 14 bytes, read by MsgFunc_Impact in cl_dll/ev_hldm.cpp
+	MESSAGE_BEGIN( MSG_PAS, gmsgImpact, pTrace->vecEndPos );
+		WRITE_COORD( pTrace->vecEndPos.x );
+		WRITE_COORD( pTrace->vecEndPos.y );
+		WRITE_COORD( pTrace->vecEndPos.z );
+		WRITE_CHAR( (int)(pTrace->vecPlaneNormal.x * 127) );
+		WRITE_CHAR( (int)(pTrace->vecPlaneNormal.y * 127) );
+		WRITE_CHAR( (int)(pTrace->vecPlaneNormal.z * 127) );
+		WRITE_BYTE( TEXTURETYPE_Find( szName ) );
+		WRITE_BYTE( iBulletType );
+		WRITE_SHORT( (short)ENTINDEX(pTrace->pHit) );
+		WRITE_BYTE( index );
+	MESSAGE_END();
+	return TRUE;
+}
+
+
 void DecalGunshot( TraceResult *pTrace, int iBulletType )
 {
+	int decalNumber;
+
 	// Is the entity valid
 	if ( !UTIL_IsValidEntity( pTrace->pHit ) )
 		return;
@@ -179,13 +242,12 @@ void DecalGunshot( TraceResult *pTrace, int iBulletType )
 		case BULLET_MONSTER_MP5:
 		case BULLET_PLAYER_BUCKSHOT:
 		case BULLET_PLAYER_357:
+		case BULLET_MONSTER_12MM:
 		default:
 			// smoke and decal
-			UTIL_GunshotDecalTrace( pTrace, DamageDecal( pEntity, DMG_BULLET ) );
-			break;
-		case BULLET_MONSTER_12MM:
-			// smoke and decal
-			UTIL_GunshotDecalTrace( pTrace, DamageDecal( pEntity, DMG_BULLET ) );
+			decalNumber = DamageDecal( pEntity, DMG_BULLET );
+			if ( !SendImpact( pTrace, iBulletType, decalNumber ) )
+				UTIL_GunshotDecalTrace( pTrace, decalNumber );
 			break;
 		case BULLET_PLAYER_CROWBAR:
 			// wall decal

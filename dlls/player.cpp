@@ -163,6 +163,7 @@ int gmsgCurWeapon = 0;
 int gmsgHealth = 0;
 int gmsgDamage = 0;
 int gmsgHitMark = 0;
+int gmsgImpact = 0;
 int gmsgBattery = 0;
 int gmsgTrain = 0;
 int gmsgLogo = 0;
@@ -209,6 +210,7 @@ void LinkUserMessages( void )
 	gmsgHealth = REG_USER_MSG( "Health", 1 );
 	gmsgDamage = REG_USER_MSG( "Damage", 12 );
 	gmsgHitMark = REG_USER_MSG( "HitMark", 1 );
+	gmsgImpact = REG_USER_MSG( "Impact", 14 );
 	gmsgBattery = REG_USER_MSG( "Battery", 2);
 	gmsgTrain = REG_USER_MSG( "Train", 1);
 	//gmsgHudText = REG_USER_MSG( "HudTextPro", -1 );

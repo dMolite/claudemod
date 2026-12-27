@@ -54,6 +54,8 @@ TeamFortressViewport *gViewPort = NULL;
 #include "particleman.h"
 #include "gl_core.h"
 #include "impact_fx.h"
+#include "pm_defs.h"
+#include "ev_hldm.h"
 #include "gun_light.h"
 #include "laser_dot.h"
 #include "hud_modern.h"
@@ -208,6 +210,7 @@ void CL_DLLEXPORT HUD_Init( void )
 	GLCore_Init();
 	GLPost_Init();
 	ImpactFX_Init();
+	EV_HLDM_HookMessages();
 	GunLight_Init();
 	ModernHud_Init();
 	Scheme_Init();
