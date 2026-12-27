@@ -88,6 +88,7 @@ static const setting_t s_Settings[] =
 
 	{ GROUP_EFFECTS, SETTING_SLIDER, "mod_sharpen", "Sharpness", "0 = off, 0.4 = normal", 0.4f, 0, 1, 0.05f, NULL },
 	{ GROUP_EFFECTS, SETTING_SLIDER, "mod_water", "Water surface", "Reflections and ripples. 0 = original, 1 = normal", 1, 0, 2, 0.1f, NULL },
+	{ GROUP_EFFECTS, SETTING_SLIDER, "mod_weather", "Weather", "Rain, snow and fog on maps with weather. 0 = off, 1 = normal", 1, 0, 2, 0.1f, NULL },
 	{ GROUP_EFFECTS, SETTING_SLIDER, "mod_underwater", "Under water", "Waves, soft edges and color. 0 = off, 1 = normal", 1, 0, 2, 0.1f, NULL },
 	{ GROUP_EFFECTS, SETTING_SLIDER, "mod_painfx", "Damage", "Red edges when hit, less color with low health. 0 = off, 1 = normal", 1, 0, 2, 0.1f, NULL },
 	{ GROUP_EFFECTS, SETTING_SLIDER, "mod_deathfx", "Death", "The image turns gray and dark. 0 = off, 1 = normal", 1, 0, 2, 0.1f, NULL },

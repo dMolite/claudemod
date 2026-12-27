@@ -11,36 +11,12 @@
 #include <strings.h>
 #endif
 
+#include "bsp_file.h"
 #include "water_map.h"
 
-#define BSP_VERSION		30
 #define SUBDIVIDE		64.0f		// same as the engine, the waves only fit with the same corners
 #define MAX_CORNERS		256
 #define MIN_LEVEL		0.7f		// steeper surfaces are waterfalls and sides
-
-enum { LUMP_PLANES = 1, LUMP_TEXTURES, LUMP_VERTEXES, LUMP_VISIBILITY, LUMP_NODES, LUMP_TEXINFO, LUMP_FACES,
-	LUMP_LEAFS = 10, LUMP_MARKSURFACES, LUMP_EDGES, LUMP_SURFEDGES, LUMP_MODELS, NUM_LUMPS };
-
-struct bspplane_t { float normal[3], dist; int type; };
-struct bspnode_t { int planenum; short children[2], mins[3], maxs[3]; unsigned short firstface, numfaces; };
-struct bsptexinfo_t { float vecs[2][4]; int miptex, flags; };
-struct bspface_t { unsigned short planenum, side; int firstedge; unsigned short numedges, texinfo; unsigned char styles[4]; int lightofs; };
-struct bspleaf_t { int contents, visofs; short mins[3], maxs[3]; unsigned short firstmark, nummarks; unsigned char ambient[4]; };
-struct bspedge_t { unsigned short v[2]; };
-struct bspmodel_t { float mins[3], maxs[3], origin[3]; int headnode[4], visleafs, firstface, numfaces; };
-
-template <class T> static bool ReadLump( const unsigned char *pFile, int iLength, int iLump, std::vector<T> &out )
-{
-	int head[2];
-	memcpy( head, pFile + 4 + iLump * 8, sizeof( head ) );
-	if ( head[0] < 0 || head[1] < 0 || head[0] > iLength || head[1] > iLength - head[0] )
-		return false;
-
-	out.resize( head[1] / sizeof( T ) );
-	if ( !out.empty() )
-		memcpy( &out[0], pFile + head[0], out.size() * sizeof( T ) );
-	return true;
-}
 
 void CWaterMap::Clear( void )
 {
@@ -128,11 +104,7 @@ bool CWaterMap::Load( const unsigned char *pFile, int iLength )
 {
 	Clear();
 
-	int iVersion = 0;
-	if ( !pFile || iLength < 4 + 8 * 15 )
-		return false;
-	memcpy( &iVersion, pFile, 4 );
-	if ( iVersion != BSP_VERSION )
+	if ( !BspFile_IsValid( pFile, iLength ) )
 		return false;
 
 	std::vector<bspplane_t> planes;
@@ -146,12 +118,12 @@ bool CWaterMap::Load( const unsigned char *pFile, int iLength )
 	std::vector<bspedge_t> edges;
 	std::vector<int> surfedges;
 	std::vector<bspmodel_t> models;
-	if ( !ReadLump( pFile, iLength, LUMP_PLANES, planes ) || !ReadLump( pFile, iLength, LUMP_TEXTURES, textures )
-		|| !ReadLump( pFile, iLength, LUMP_VERTEXES, vertexes ) || !ReadLump( pFile, iLength, LUMP_VISIBILITY, m_Visibility )
-		|| !ReadLump( pFile, iLength, LUMP_NODES, nodes ) || !ReadLump( pFile, iLength, LUMP_TEXINFO, texinfo )
-		|| !ReadLump( pFile, iLength, LUMP_FACES, faces ) || !ReadLump( pFile, iLength, LUMP_LEAFS, leafs )
-		|| !ReadLump( pFile, iLength, LUMP_MARKSURFACES, marks ) || !ReadLump( pFile, iLength, LUMP_EDGES, edges )
-		|| !ReadLump( pFile, iLength, LUMP_SURFEDGES, surfedges ) || !ReadLump( pFile, iLength, LUMP_MODELS, models )
+	if ( !BspFile_ReadLump( pFile, iLength, LUMP_PLANES, planes ) || !BspFile_ReadLump( pFile, iLength, LUMP_TEXTURES, textures )
+		|| !BspFile_ReadLump( pFile, iLength, LUMP_VERTEXES, vertexes ) || !BspFile_ReadLump( pFile, iLength, LUMP_VISIBILITY, m_Visibility )
+		|| !BspFile_ReadLump( pFile, iLength, LUMP_NODES, nodes ) || !BspFile_ReadLump( pFile, iLength, LUMP_TEXINFO, texinfo )
+		|| !BspFile_ReadLump( pFile, iLength, LUMP_FACES, faces ) || !BspFile_ReadLump( pFile, iLength, LUMP_LEAFS, leafs )
+		|| !BspFile_ReadLump( pFile, iLength, LUMP_MARKSURFACES, marks ) || !BspFile_ReadLump( pFile, iLength, LUMP_EDGES, edges )
+		|| !BspFile_ReadLump( pFile, iLength, LUMP_SURFEDGES, surfedges ) || !BspFile_ReadLump( pFile, iLength, LUMP_MODELS, models )
 		|| models.empty() || leafs.empty() )
 	{
 		Clear();

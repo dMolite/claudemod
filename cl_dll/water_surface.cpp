@@ -17,6 +17,7 @@
 #include "screen_fx.h"
 #include "water_map.h"
 #include "water_surface.h"
+#include "fog.h"
 
 #define MAX_WATER_ENTITIES	64
 
@@ -118,6 +119,7 @@ static bool WaterSurface_Setup( void )
 		if ( iNew )
 		{
 			glDeleteProgram( s_iProgram );
+			Fog_SetupProgram( iNew );
 			s_iProgram = iNew;
 		}
 	}
@@ -237,7 +239,7 @@ static void WaterSurface_Draw( bool bTransparent )
 	glUniform3fv( glGetUniformLocation( s_iProgram, "u_Eye" ), 1, eye );
 	glUniformMatrix4fv( glGetUniformLocation( s_iProgram, "u_LastView" ), 1, GL_FALSE, s_LastView );
 	glUniform1i( glGetUniformLocation( s_iProgram, "u_FogMode" ),
-		!bFog ? 0 : ( iFogMode == GL_EXP ) ? 2 : ( iFogMode == GL_EXP2 ) ? 3 : 1 );
+		Fog_Active() ? 4 : !bFog ? 0 : ( iFogMode == GL_EXP ) ? 2 : ( iFogMode == GL_EXP2 ) ? 3 : 1 );
 
 	const double flTime = gEngfuncs.GetClientTime();
 	float flRipples[8];

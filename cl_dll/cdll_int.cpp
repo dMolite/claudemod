@@ -56,6 +56,9 @@ TeamFortressViewport *gViewPort = NULL;
 #include "gl_core.h"
 #include "screen_fx.h"
 #include "water_surface.h"
+#include "weather.h"
+#include "rain_fx.h"
+#include "fog.h"
 #include "impact_fx.h"
 #include "explosion_fx.h"
 #include "gun_smoke.h"
@@ -194,6 +197,9 @@ int CL_DLLEXPORT HUD_VidInit( void )
 	ScreenFX_VidInit();
 	GLPost_VidInit();
 	WaterSurface_VidInit();
+	Weather_VidInit();
+	RainFX_VidInit();
+	Fog_VidInit();
 	WorldLight_VidInit();
 	ImpactFX_VidInit();
 	ExplosionFX_VidInit();
@@ -227,6 +233,7 @@ void CL_DLLEXPORT HUD_Init( void )
 	GLPost_Init();
 	ScreenFX_Init();
 	WaterSurface_Init();
+	Weather_Init();
 	ImpactFX_Init();
 	ExplosionFX_Init();
 	GunSmoke_Init();
@@ -259,6 +266,8 @@ int CL_DLLEXPORT HUD_Redraw( float time, int intermission )
 	ScreenFX_Update( time );
 	GLPost_Draw();
 	WaterSurface_EndFrame();
+	RainFX_EndFrame();
+	Fog_EndFrame();
 
 	gHUD.Redraw( time, intermission );
 	ModernHud_Draw();

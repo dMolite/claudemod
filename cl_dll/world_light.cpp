@@ -21,6 +21,7 @@
 #include "Exports.h"
 #include "gl_core.h"
 #include "world_light.h"
+#include "fog.h"
 
 // Look of the lamp
 #define LAMP_RIGHT		4.0f		// position relative to the eye
@@ -253,6 +254,7 @@ static void WorldLight_LoadModelProgram( void )
 
 	glDeleteProgram( s_iModelProgram );
 	s_iModelProgram = iNew;
+	Fog_SetupProgram( iNew );
 	s_iModelFog = glGetUniformLocation( iNew, "u_FogMode" );	// u_Texture stays 0, the first unit
 }
 
@@ -260,7 +262,7 @@ static void WorldLight_LoadModelProgram( void )
 // Glowing models do not reflect light.
 static bool WorldLight_PerPixel( const struct cl_entity_s *entity, int iRenderMode )
 {
-	if ( s_flBrightness <= 0.0f || !entity || entity == gEngfuncs.GetViewModel() )
+	if ( ( s_flBrightness <= 0.0f && !Fog_Active() ) || !entity || entity == gEngfuncs.GetViewModel() )
 		return false;
 
 	if ( iRenderMode != kRenderNormal && iRenderMode != kRenderTransTexture && iRenderMode != kRenderTransAlpha )
@@ -277,7 +279,9 @@ void WorldLight_BeginModel( const struct cl_entity_s *entity, int iRenderMode )
 		return;
 
 	int iFog = 0;
-	if ( glIsEnabled( GL_FOG ) )
+	if ( Fog_Active() )
+		iFog = 4;	// also for transparent models, there the engine switches its fog off
+	else if ( glIsEnabled( GL_FOG ) )
 	{
 		GLint iMode = GL_LINEAR;
 		glGetIntegerv( GL_FOG_MODE, &iMode );

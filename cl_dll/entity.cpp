@@ -6,6 +6,8 @@
 #include "cl_util.h"
 #include "laser_dot.h"
 #include "water_surface.h"
+#include "rain_fx.h"
+#include "fog.h"
 #include "const.h"
 #include "entity_types.h"
 #include "studio_event.h" // def. of mstudioevent_t
@@ -40,12 +42,15 @@ int CL_DLLEXPORT HUD_AddEntity( int type, struct cl_entity_s *ent, const char *m
 {
 //	RecClAddEntity(type, ent, modelname);
 
+	Fog_AddEntity( ent );
+
 	switch ( type )
 	{
 	case ET_NORMAL:
 		Bench_CheckEntity( type, ent, modelname );
 		LaserDot_AddEntity( ent, modelname );
 		WaterSurface_AddEntity( ent, modelname );
+		RainFX_AddEntity( ent, modelname );
 		break;
 	case ET_PLAYER:
 	case ET_BEAM:
@@ -464,6 +469,7 @@ void CL_DLLEXPORT HUD_TempEntUpdate (
 		{
 			if ( !(pTemp->flags & FTENT_NOMODEL ) )
 			{
+				Fog_AddEntity( &pTemp->entity );
 				Callback_AddVisibleEntity( &pTemp->entity );
 			}
 			pTemp = pTemp->next;
@@ -765,6 +771,7 @@ void CL_DLLEXPORT HUD_TempEntUpdate (
 			// Cull to PVS (not frustum cull, just PVS)
 			if ( !(pTemp->flags & FTENT_NOMODEL ) )
 			{
+				Fog_AddEntity( &pTemp->entity );
 				if ( !Callback_AddVisibleEntity( &pTemp->entity ) )
 				{
 					if ( !(pTemp->flags & FTENT_PERSIST) ) 

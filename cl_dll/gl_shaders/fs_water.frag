@@ -13,7 +13,7 @@ uniform vec3 u_Eye;
 uniform float u_Side;			// 1 = seen from above, -1 = from below
 uniform float u_Strength;		// 0 to 2
 uniform float u_Ripples[8];
-uniform int u_FogMode;			// 0: off, 1: linear, 2: exp, 3: exp2
+uniform int u_FogMode;			// 0: off, 1: linear, 2: exp, 3: exp2, 4: of the weather
 
 in vec3 v_World;
 in float v_Depth;
@@ -58,6 +58,59 @@ vec4 LastPicture( vec3 pos )
 	return vec4( c * 0.25, border.x * border.y );
 }
 
+uniform sampler2D modFogMap;
+layout(std140) uniform ModFog
+{
+	vec4 fogToWorld[3];		// from eye space
+	vec4 fogGrid;			// corner of the map, cells per unit
+};
+
+// How far the view goes through open air. Fog stays out of rooms, see cl_dll/fog_map.cpp:
+// for each place of the map two sections that are below the sky.
+bool FogOutside( vec3 pos )
+{
+	ivec2 cell = clamp( ivec2( ( pos.xy - fogGrid.xy ) * fogGrid.z ), ivec2( 0 ), textureSize( modFogMap, 0 ) - 1 );
+	vec4 open = texelFetch( modFogMap, cell, 0 );	// two bottoms, two tops
+	return any( bvec2( pos.z >= open.x && pos.z <= open.z, pos.z >= open.y && pos.z <= open.w ) );
+}
+
+float FogPath( vec3 from, vec3 to )
+{
+	const int STEPS = 24;
+	const int REFINE = 5;
+	vec3 dir = to - from;
+	float dist = length( dir );
+	if ( dist <= gl_Fog.start )
+		return 0.0;		// no fog there anyway
+
+	float sum = 0.0;
+	bool was = FogOutside( from );
+	for ( int i = 0; i < STEPS; i++ )
+	{
+		float first = float( i ) / float( STEPS ), last = float( i + 1 ) / float( STEPS );
+		bool now = FogOutside( from + dir * last );
+		if ( now == was )
+		{
+			sum += now ? last - first : 0.0;
+			continue;
+		}
+
+		// Somewhere in between is the door
+		float a = first, b = last;
+		for ( int r = 0; r < REFINE; r++ )
+		{
+			float m = ( a + b ) * 0.5;
+			if ( FogOutside( from + dir * m ) == was )
+				a = m;
+			else
+				b = m;
+		}
+		sum += was ? ( a + b ) * 0.5 - first : last - ( a + b ) * 0.5;
+		was = now;
+	}
+	return sum * dist;
+}
+
 void main()
 {
 	vec2 slope = Slope( v_World.xy, max( length( dFdx( v_World.xy ) ), length( dFdy( v_World.xy ) ) ) );
@@ -82,6 +135,8 @@ void main()
 		fog = exp( -gl_Fog.density * v_Depth );
 	else if ( u_FogMode == 3 )
 		fog = exp( -pow( gl_Fog.density * v_Depth, 2.0 ) );
+	else if ( u_FogMode == 4 )
+		fog = exp( -pow( 2.0 * max( FogPath( u_Eye, v_World ) - gl_Fog.start, 0.0 ) / ( gl_Fog.end - gl_Fog.start ), 2.0 ) );
 
 	color = vec4( picture.rgb, picture.a * fresnel * clamp( fog, 0.0, 1.0 ) );
 }

@@ -22,6 +22,8 @@
 #include "tri.h"
 #include "gl_core.h"
 #include "water_surface.h"
+#include "rain_fx.h"
+#include "fog.h"
 #include "impact_fx.h"
 #include "explosion_fx.h"
 #include "blood_fx.h"
@@ -40,6 +42,7 @@ void CL_DLLEXPORT HUD_DrawNormalTriangles( void )
 //	RecClDrawNormalTriangles();
 
 	GLCore_Probe( "HUD_DrawNormalTriangles" );
+	Fog_DrawSky();
 	WaterSurface_DrawNormal();
 
 	gHUD.m_Spectator.DrawOverview();
@@ -76,4 +79,7 @@ void CL_DLLEXPORT HUD_DrawTransparentTriangles( void )
 		 g_pParticleMan->Update();
 		 ModParticle_Updated();
 	}
+
+	RainFX_Draw();
+	Fog_EndTransparent();
 }

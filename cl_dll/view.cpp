@@ -52,6 +52,8 @@ void VectorAngles( const float *forward, float *angles );
 #include "gl_core.h"
 #include "world_light.h"
 #include "screen_fx.h"
+#include "weather.h"
+#include "fog.h"
 #include "view_feel.h"
 
 extern engine_studio_api_t IEngineStudio;
@@ -1688,6 +1690,8 @@ void CL_DLLEXPORT V_CalcRefdef( struct ref_params_s *pparams )
 
 	WorldLight_Update( pparams );
 	ScreenFX_View( pparams );
+	Weather_Update();
+	Fog_Update( pparams );
 
 /*
 // Example of how to overlay the whole screen with red at 50 % alpha

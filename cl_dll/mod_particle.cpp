@@ -10,6 +10,7 @@
 #include "cl_entity.h"
 #include "triangleapi.h"
 #include "explosion_fx.h"
+#include "fog.h"
 
 #include <new>
 #include "mod_particle.h" // last, removes the min and max macros
@@ -120,6 +121,10 @@ void CModParticle::Think( float time )
 
 void CModParticle::Draw( void )
 {
+	// Fades out in the fog, the brightness comes back afterwards
+	const float flBrightness = m_flBrightness;
+	m_flBrightness *= Fog_At( m_vOrigin );
+
 	if ( m_flStreak > 0.0f )
 		DrawStreak();
 	else if ( m_flLength > 0.0f )
@@ -128,6 +133,8 @@ void CModParticle::Draw( void )
 		DrawPulled();
 	else
 		CBaseParticle::Draw();
+
+	m_flBrightness = flBrightness;
 }
 
 static void DrawQuad( const Vector *v, int iRendermode, const Vector &color, float flBrightness )

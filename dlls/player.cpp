@@ -25,6 +25,7 @@
 
 #include "cbase.h"
 #include "player.h"
+#include "env_weather.h"
 #include "trains.h"
 #include "nodes.h"
 #include "weapons.h"
@@ -167,6 +168,7 @@ int gmsgImpact = 0;
 int gmsgBlood = 0;
 int gmsgArmorHit = 0;
 int gmsgExplosion = 0;
+int gmsgWeather = 0;
 int gmsgSmokePuff = 0;
 int gmsgSmokeTrail = 0;
 int gmsgBattery = 0;
@@ -219,6 +221,7 @@ void LinkUserMessages( void )
 	gmsgBlood = REG_USER_MSG( "Blood", 16 );
 	gmsgArmorHit = REG_USER_MSG( "ArmorHit", 10 );
 	gmsgExplosion = REG_USER_MSG( "Explosion", 16 );
+	gmsgWeather = REG_USER_MSG( "Weather", -1 );
 	gmsgSmokePuff = REG_USER_MSG( "SmokePuff", 11 );
 	gmsgSmokeTrail = REG_USER_MSG( "SmokeTrail", 2 );
 	gmsgBattery = REG_USER_MSG( "Battery", 2);
@@ -4155,6 +4158,7 @@ void CBasePlayer :: UpdateClientData( void )
 		FireTargets( "game_playerspawn", this, this, USE_TOGGLE, 0 );
 
 		InitStatusBar();
+		Weather_SendTo( this );
 
 		// Update initial flashlight state
 		MESSAGE_BEGIN( MSG_ONE, gmsgFlashlight, NULL, pev );

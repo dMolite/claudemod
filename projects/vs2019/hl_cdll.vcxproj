@@ -131,6 +131,11 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClCompile Include="..\..\cl_dll\screen_fx.cpp" />
     <ClCompile Include="..\..\cl_dll\water_map.cpp" />
     <ClCompile Include="..\..\cl_dll\water_surface.cpp" />
+    <ClCompile Include="..\..\cl_dll\weather.cpp" />
+    <ClCompile Include="..\..\cl_dll\sky_map.cpp" />
+    <ClCompile Include="..\..\cl_dll\rain_fx.cpp" />
+    <ClCompile Include="..\..\cl_dll\fog.cpp" />
+    <ClCompile Include="..\..\cl_dll\fog_map.cpp" />
     <ClCompile Include="..\..\cl_dll\health.cpp" />
     <ClCompile Include="..\..\cl_dll\hl\hl_baseentity.cpp" />
     <ClCompile Include="..\..\cl_dll\hl\hl_events.cpp" />
@@ -251,6 +256,12 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClInclude Include="..\..\cl_dll\screen_fx.h" />
     <ClInclude Include="..\..\cl_dll\water_map.h" />
     <ClInclude Include="..\..\cl_dll\water_surface.h" />
+    <ClInclude Include="..\..\cl_dll\weather.h" />
+    <ClInclude Include="..\..\cl_dll\sky_map.h" />
+    <ClInclude Include="..\..\cl_dll\rain_fx.h" />
+    <ClInclude Include="..\..\cl_dll\fog.h" />
+    <ClInclude Include="..\..\cl_dll\fog_map.h" />
+    <ClInclude Include="..\..\cl_dll\bsp_file.h" />
     <ClInclude Include="..\..\cl_dll\blood_fx.h" />
     <ClInclude Include="..\..\cl_dll\muzzle_fx.h" />
     <ClInclude Include="..\..\cl_dll\mod_particle.h" />
@@ -286,6 +297,13 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <None Include="..\..\cl_dll\gl_shaders\vs_post.vert" />
     <None Include="..\..\cl_dll\gl_shaders\vs_water.vert" />
     <None Include="..\..\cl_dll\gl_shaders\vs_world.vert" />
+    <None Include="..\..\cl_dll\gl_shaders\fs_rain.frag" />
+    <None Include="..\..\cl_dll\gl_shaders\fs_fogsky.frag" />
+    <None Include="..\..\cl_dll\gl_shaders\fs_splash.frag" />
+    <None Include="..\..\cl_dll\gl_shaders\vs_rain.vert" />
+    <None Include="..\..\cl_dll\gl_shaders\vs_fogsky.vert" />
+    <None Include="..\..\cl_dll\gl_shaders\vs_splash.vert" />
+    <None Include="..\..\cl_dll\weather.txt" />
   </ItemGroup>
   <ItemGroup>
     <Library Include="..\..\lib\public\game_controls.lib" />
@@ -293,10 +311,11 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
-  <!-- Copies only newer files, so shaders, sprites and key lists edited in the mod folder survive a build -->
+  <!-- Copies only newer files, so shaders, sprites, key lists and weather.txt edited in the mod folder survive a build -->
   <Target Name="CopyShaders" AfterTargets="Build">
     <Exec Command="xcopy /D /Y /I /Q &quot;..\..\cl_dll\gl_shaders\*.*&quot; &quot;..\..\..\game\mod\gl_shaders&quot;" />
     <Exec Command="xcopy /D /Y /I /Q &quot;..\..\cl_dll\sprites\*.spr&quot; &quot;..\..\..\game\mod\sprites&quot;" />
     <Exec Command="xcopy /D /Y /I /Q &quot;..\..\cl_dll\gfx\shell\*.lst&quot; &quot;..\..\..\game\mod\gfx\shell&quot;" />
+    <Exec Condition="Exists('..\..\cl_dll\weather.txt')" Command="xcopy /D /Y /I /Q &quot;..\..\cl_dll\weather.txt&quot; &quot;..\..\..\game\mod&quot;" />
   </Target>
 </Project>

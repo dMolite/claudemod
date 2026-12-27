@@ -255,6 +255,21 @@
     <ClCompile Include="..\..\cl_dll\water_surface.cpp">
       <Filter>Source Files\cl_dll</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\cl_dll\weather.cpp">
+      <Filter>Source Files\cl_dll</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\cl_dll\sky_map.cpp">
+      <Filter>Source Files\cl_dll</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\cl_dll\rain_fx.cpp">
+      <Filter>Source Files\cl_dll</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\cl_dll\fog.cpp">
+      <Filter>Source Files\cl_dll</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\cl_dll\fog_map.cpp">
+      <Filter>Source Files\cl_dll</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\cl_dll\tri.cpp">
       <Filter>Source Files\cl_dll</Filter>
     </ClCompile>
@@ -512,6 +527,24 @@
     <ClInclude Include="..\..\cl_dll\water_surface.h">
       <Filter>Header Files\cl_dll</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\cl_dll\weather.h">
+      <Filter>Header Files\cl_dll</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\cl_dll\sky_map.h">
+      <Filter>Header Files\cl_dll</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\cl_dll\rain_fx.h">
+      <Filter>Header Files\cl_dll</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\cl_dll\fog.h">
+      <Filter>Header Files\cl_dll</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\cl_dll\fog_map.h">
+      <Filter>Header Files\cl_dll</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\cl_dll\bsp_file.h">
+      <Filter>Header Files\cl_dll</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\cl_dll\blood_fx.h">
       <Filter>Header Files\cl_dll</Filter>
     </ClInclude>
@@ -582,6 +615,27 @@
     </None>
     <None Include="..\..\cl_dll\gl_shaders\vs_world.vert">
       <Filter>Shader Files</Filter>
+    </None>
+    <None Include="..\..\cl_dll\gl_shaders\fs_rain.frag">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="..\..\cl_dll\gl_shaders\fs_fogsky.frag">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="..\..\cl_dll\gl_shaders\fs_splash.frag">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="..\..\cl_dll\gl_shaders\vs_rain.vert">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="..\..\cl_dll\gl_shaders\vs_fogsky.vert">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="..\..\cl_dll\gl_shaders\vs_splash.vert">
+      <Filter>Shader Files</Filter>
+    </None>
+    <None Include="..\..\cl_dll\weather.txt">
+      <Filter>Source Files\cl_dll</Filter>
     </None>
   </ItemGroup>
 </Project>
