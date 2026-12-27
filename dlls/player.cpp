@@ -1963,6 +1963,7 @@ void CBasePlayer::PreThink(void)
 {
 	// Checked every frame, so it also holds after loading and changelevels
 	SetMoveAbility( edict(), PHYSKEY_SPRINT, mod_sprint );
+	SetMoveAbility( edict(), PHYSKEY_SLIDE, mod_slide );
 
 	int buttonsChanged = (m_afButtonLast ^ pev->button);	// These buttons have changed this frame
 	
@@ -3029,6 +3030,7 @@ void CBasePlayer::Spawn( void )
 	pev->dmg_save		= 0;
 	pev->friction		= 1.0;
 	pev->gravity		= 1.0;
+	pev->fuser1			= 0;	// slide timer of pm_shared
 	m_bitsHUDDamage		= -1;
 	m_bitsDamageType	= 0;
 	m_afPhysicsFlags	= 0;

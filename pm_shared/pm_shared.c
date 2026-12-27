@@ -125,6 +125,15 @@ typedef struct hull_s
 #define PLAYER_SPRINT_MULTIPLIER 1.4	// sprinting compared to normal running
 #define PLAYER_SPRINT_STEP_SPEED 370	// from here on the steps follow each other faster
 
+// pmove->fuser1 is the slide timer in msec: above 0 = sliding, below 0 = pause until the next slide.
+// It reaches the client through clientdata_t::fuser1.
+#define PLAYER_SLIDE_TIME		900
+#define PLAYER_SLIDE_PAUSE		500
+#define PLAYER_SLIDE_MIN_START	340		// only faster than normal running
+#define PLAYER_SLIDE_MIN_SPEED	140		// slower than this, the slide ends
+#define PLAYER_SLIDE_SPEED		500		// speed at the start
+#define PLAYER_SLIDE_FRICTION	0.2		// part of the normal ground friction
+
 // double to float warning
 #pragma warning(disable : 4244)
 // up / down
@@ -496,6 +505,11 @@ void PM_CatagorizeTextureType( void )
 	pmove->chtexturetype = PM_FindTextureType( pmove->sztexturename );	
 }
 
+qboolean PM_IsSliding( void )
+{
+	return pmove->fuser1 > 0;
+}
+
 void PM_UpdateStepSound( void )
 {
 	int	fWalking;
@@ -515,6 +529,9 @@ void PM_UpdateStepSound( void )
 		return;
 
 	if ( pmove->flags & FL_FROZEN )
+		return;
+
+	if ( PM_IsSliding() )
 		return;
 
 	PM_CatagorizeTextureType();
@@ -1092,6 +1109,12 @@ void PM_WalkMove ()
 		smove *= PLAYER_SPRINT_MULTIPLIER;
 		maxspeed *= PLAYER_SPRINT_MULTIPLIER;
 	}
+	else if ( PM_IsSliding() )
+	{
+		// Only the momentum counts
+		fmove = 0;
+		smove = 0;
+	}
 	
 	// Zero out z components of movement vectors
 	pmove->forward[2] = 0;
@@ -1286,6 +1309,9 @@ void PM_Friction (void)
 		//friction = pmove->movevars->friction;      
 
 		friction *= pmove->friction;  // player friction?
+
+		if ( PM_IsSliding() )
+			friction *= PLAYER_SLIDE_FRICTION;
 
 		// Bleed off some speed, but if we have less than the bleed
 		//  threshhold, bleed the theshold amount.
@@ -2095,6 +2121,73 @@ void PM_Duck( void )
 	}
 }
 
+void PM_EndSlide( void )
+{
+	if ( PM_IsSliding() )
+		pmove->fuser1 = -PLAYER_SLIDE_PAUSE;
+}
+
+/*
+=============
+PM_UpdateSlide
+
+Ducking while sprinting starts a slide. Must run before PM_Duck, which updates oldbuttons.
+=============
+*/
+void PM_UpdateSlide( physent_t *pLadder )
+{
+	int i;
+	float speed;
+
+	speed = sqrt( pmove->velocity[0] * pmove->velocity[0] + pmove->velocity[1] * pmove->velocity[1] );
+
+	// Things that stop a slide or do not let it start
+	if ( pLadder || pmove->dead || pmove->iuser3 ||
+		 pmove->waterlevel > 1 ||
+		 pmove->movetype != MOVETYPE_WALK ||
+		 !( pmove->cmd.buttons & IN_DUCK ) ||
+		 ( pmove->flags & ( FL_FROZEN | FL_ONTRAIN ) ) )
+	{
+		PM_EndSlide();
+		return;
+	}
+
+	if ( PM_IsSliding() )
+	{
+		if ( speed < PLAYER_SLIDE_MIN_SPEED )
+		{
+			PM_EndSlide();
+		}
+		else if ( pmove->bInDuck )
+		{
+			// Go down twice as fast as with normal ducking
+			pmove->flDuckTime = max( pmove->flDuckTime - pmove->cmd.msec, 0.0f );
+		}
+		return;
+	}
+
+	if ( pmove->fuser1 != 0 || pmove->onground == -1 ||
+		 ( pmove->oldbuttons & IN_DUCK ) ||
+		 speed < PLAYER_SLIDE_MIN_START ||
+		 !PM_IsSprinting() ||
+		 atoi( pmove->PM_Info_ValueForKey( pmove->physinfo, PHYSKEY_SLIDE ) ) != 1 )
+	{
+		return;
+	}
+
+	pmove->fuser1 = PLAYER_SLIDE_TIME;
+
+	if ( speed < PLAYER_SLIDE_SPEED )
+	{
+		for ( i = 0; i < 2; i++ )
+		{
+			pmove->velocity[i] *= PLAYER_SLIDE_SPEED / speed;
+		}
+	}
+
+	pmove->PM_PlaySound( CHAN_BODY, "debris/pushbox1.wav", 0.5, ATTN_NORM, 0, 115 );
+}
+
 void PM_LadderMove( physent_t *pLadder )
 {
 	vec3_t		ladderCenter;
@@ -2596,6 +2689,8 @@ void PM_Jump (void)
 	// In the air now.
     pmove->onground = -1;
 
+	PM_EndSlide();
+
 	PM_PreventMegaBunnyJumping();
 
 	if ( tfc )
@@ -2970,6 +3065,22 @@ void PM_ReduceTimers( void )
 			pmove->flDuckTime = 0;
 		}
 	}
+	if ( pmove->fuser1 > 0 )
+	{
+		pmove->fuser1 -= pmove->cmd.msec;
+		if ( pmove->fuser1 <= 0 )
+		{
+			pmove->fuser1 = -PLAYER_SLIDE_PAUSE;
+		}
+	}
+	else if ( pmove->fuser1 < 0 )
+	{
+		pmove->fuser1 += pmove->cmd.msec;
+		if ( pmove->fuser1 > 0 )
+		{
+			pmove->fuser1 = 0;
+		}
+	}
 	if ( pmove->flSwimTime > 0 )
 	{
 		pmove->flSwimTime -= pmove->cmd.msec;
@@ -3061,6 +3172,7 @@ void PM_PlayerMove ( qboolean server )
 
 	PM_UpdateStepSound();
 
+	PM_UpdateSlide( pLadder );
 	PM_Duck();
 	
 	// Don't run ladder code if dead or on a train

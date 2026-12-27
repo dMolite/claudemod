@@ -26,6 +26,7 @@ char PM_FindTextureType( char *name );
 
 // Modern movement: physics info keys, set by the server, "1" = allowed
 #define PHYSKEY_SPRINT			"spr"
+#define PHYSKEY_SLIDE			"sld"
 
 // Spectator Movement modes (stored in pev->iuser1, so the physics code can get at them)
 #define OBS_NONE				0
