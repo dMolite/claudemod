@@ -18,6 +18,7 @@
 
 #include "particleman.h"
 #include "gun_light.h"
+#include "world_light.h"
 extern IParticleMan *g_pParticleMan;
 
 void Game_AddObjects( void );
@@ -160,6 +161,8 @@ void CL_DLLEXPORT HUD_ProcessPlayerState( struct entity_state_s *dst, const stru
 		g_iUser1 = src->iuser1;
 		g_iUser2 = src->iuser2;
 		g_iUser3 = src->iuser3;
+
+		dst->effects = WorldLight_PlayerEffects( src->effects );
 	}
 }
 

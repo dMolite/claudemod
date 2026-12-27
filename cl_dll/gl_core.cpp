@@ -19,6 +19,7 @@
 #include "cl_entity.h"
 #include "r_studioint.h"
 #include "gl_core.h"
+#include "world_light.h"
 
 extern engine_studio_api_t IEngineStudio;
 
@@ -39,6 +40,7 @@ struct probe_t
 	GLint		iDrawFbo, iReadFbo, iSamples, iProgram, iVertexArray, iActiveTexture;
 	GLint		iRed, iAlpha, iDepth, iStencil;
 	GLint		viewport[4];
+	GLint		iLightBuffer;
 };
 
 #define MAX_PROBES 16
@@ -75,8 +77,8 @@ static void GLCore_PrintProbes( void )
 		gEngfuncs.Con_Printf( "%d %s\n", i + 1, p.pszWhere );
 		gEngfuncs.Con_Printf( "    fbo draw %d read %d, msaa %d, view %d %d %d %d\n",
 			p.iDrawFbo, p.iReadFbo, p.iSamples, p.viewport[0], p.viewport[1], p.viewport[2], p.viewport[3] );
-		gEngfuncs.Con_Printf( "    bits r%d a%d depth %d stencil %d, program %d, vao %d, unit %d\n",
-			p.iRed, p.iAlpha, p.iDepth, p.iStencil, p.iProgram, p.iVertexArray, p.iActiveTexture - GL_TEXTURE0 );
+		gEngfuncs.Con_Printf( "    bits r%d a%d depth %d stencil %d, program %d, vao %d, unit %d, light buffer %d\n",
+			p.iRed, p.iAlpha, p.iDepth, p.iStencil, p.iProgram, p.iVertexArray, p.iActiveTexture - GL_TEXTURE0, p.iLightBuffer );
 	}
 }
 
@@ -109,6 +111,9 @@ void GLCore_Probe( const char *pszWhere )
 		glGetIntegerv( GL_DEPTH_BITS, &p.iDepth );
 		glGetIntegerv( GL_STENCIL_BITS, &p.iStencil );
 		glGetIntegerv( GL_VIEWPORT, p.viewport );
+		p.iLightBuffer = 0;
+		if ( GLEW_VERSION_3_1 )
+			glGetIntegeri_v( GL_UNIFORM_BUFFER_BINDING, WORLD_LIGHT_BINDING, &p.iLightBuffer );
 	}
 
 	if ( bFrameEnd )

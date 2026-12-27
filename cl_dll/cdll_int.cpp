@@ -57,6 +57,7 @@ TeamFortressViewport *gViewPort = NULL;
 #include "pm_defs.h"
 #include "ev_hldm.h"
 #include "gun_light.h"
+#include "world_light.h"
 #include "laser_dot.h"
 #include "hud_modern.h"
 CSysModule *g_hParticleManModule = NULL;
@@ -183,6 +184,7 @@ int CL_DLLEXPORT HUD_VidInit( void )
 //	RecClHudVidInit();
 	gHUD.VidInit();
 	GLCore_VidInit();
+	WorldLight_VidInit();
 	ImpactFX_VidInit();
 	LaserDot_VidInit();
 	ModernHud_VidInit();
@@ -212,6 +214,7 @@ void CL_DLLEXPORT HUD_Init( void )
 	ImpactFX_Init();
 	EV_HLDM_HookMessages();
 	GunLight_Init();
+	WorldLight_Init();
 	ModernHud_Init();
 	Scheme_Init();
 }

@@ -1,5 +1,6 @@
 
 layout(location = 0) out vec4 color;
+layout(location = 1) out vec3 modEyePos;   // Claude Mod: for the flashlight in fs_world.frag
 
 void main()
 {
@@ -11,4 +12,5 @@ void main()
 	
 	vec4 eyePos = gl_ModelViewMatrix * gl_Vertex;
 	gl_FogFragCoord = abs( eyePos.z / eyePos.w );
+	modEyePos = eyePos.xyz;
 }

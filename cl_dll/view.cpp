@@ -50,6 +50,7 @@ void VectorAngles( const float *forward, float *angles );
 #include "com_model.h"
 #include "kbutton.h"
 #include "gl_core.h"
+#include "world_light.h"
 #include "view_feel.h"
 
 extern engine_studio_api_t IEngineStudio;
@@ -1683,6 +1684,8 @@ void CL_DLLEXPORT V_CalcRefdef( struct ref_params_s *pparams )
 	s_iViewPaused = pparams->paused;
 	s_iViewHealth = pparams->health;
 	VectorCopy( pparams->vieworg, s_vecViewOrg );
+
+	WorldLight_Update( pparams );
 
 /*
 // Example of how to overlay the whole screen with red at 50 % alpha

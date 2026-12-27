@@ -1,6 +1,7 @@
 #extension GL_ARB_explicit_uniform_location : require
 
 layout(location = 0) in vec4 inColor;
+layout(location = 1) in vec3 modEyePos;   // Claude Mod: position relative to the eye
 layout(location = 0) out vec4 color;
 
 //There doesn't seem to be a way for us to get at the fixed-function GL_FOG enabled state, so use a manual uniform
@@ -28,11 +29,51 @@ layout(binding = 1) uniform sampler2D lightmapSampler;
 layout(binding = 2) uniform sampler2D detailSampler;
 #endif
 
-// Claude Mod: light haze in the distance, the rest of this file is the original of the engine.
+// Claude Mod: light haze in the distance and the flashlight, the rest of this file is the original of the engine.
 // After a change: mod_reloadshaders
 #define HAZE_AMOUNT     0.20                        // most haze far away, 0 = off (original look)
 #define HAZE_DENSITY    0.0004                      // higher = haze starts closer
 #define HAZE_COLOR      vec3( 0.42, 0.46, 0.50 )
+
+#if ( ( TEXTURE_MASK & TEXTURE_ALBEDO_MASK ) && ( TEXTURE_MASK & TEXTURE_LIGHTMAP_MASK ) )
+// Flashlight, filled by the client in cl_dll/world_light.cpp. Eye space.
+layout(std140, binding = 12) uniform ModFlashlight
+{
+    vec3 lampPos;
+    float lampBrightness;   // 0 = off
+    vec3 lampDir;
+    float lampCosOuter;
+    vec3 lampColor;
+    float lampCosInner;
+    float lampFalloff;
+    float lampReach;
+};
+
+// WorldLight_At in the client has the same formula for models
+vec3 Flashlight()
+{
+    vec3 toLamp = lampPos - modEyePos;
+    float dist = max( length( toLamp ), 1.0 );
+    toLamp /= dist;
+
+    // Surfaces are flat, so the change of the position gives the normal. It has to face the viewer.
+    vec3 normal = cross( dFdx( modEyePos ), dFdy( modEyePos ) );
+    normal *= inversesqrt( max( dot( normal, normal ), 1.0e-20 ) );
+    if ( dot( normal, modEyePos ) > 0.0 )
+        normal = -normal;
+
+    // A bit softer than real, otherwise the floor ahead stays dark
+    float facing = dot( normal, toLamp );
+    facing = facing > 0.0 ? 0.25 + 0.75 * facing : 0.0;
+
+    float cone = smoothstep( lampCosOuter, lampCosInner, dot( -toLamp, lampDir ) );
+    float d = dist / lampFalloff;
+    float r = min( dist / lampReach, 1.0 );
+    float fade = 1.0 - r * r * r * r;
+
+    return lampColor * ( lampBrightness * facing * cone * fade * fade / ( 1.0 + d * d ) );
+}
+#endif
 
 void main()
 {
@@ -50,6 +91,8 @@ void main()
     // Josh:
     // From the original blend eqn for overbrights.
     vec3 diffuse = albedo.rgb * lightmap.rgb + lightmap.rgb * albedo.rgb;
+    if ( lampBrightness > 0.0 )   // Claude Mod
+        diffuse += albedo.rgb * Flashlight();
     color = vec4(diffuse.rgb, albedo.a);
 #elif ( TEXTURE_MASK & TEXTURE_LIGHTMAP_MASK )
     color = vec4(lightmap.rgb, 1.0f);

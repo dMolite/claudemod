@@ -20,6 +20,7 @@
 #include "r_studioint.h"
 
 #include "StudioModelRenderer.h"
+#include "world_light.h"
 #include "GameStudioModelRenderer.h"
 
 extern cvar_t *tfc_newmodels;
@@ -1239,6 +1240,7 @@ int CStudioModelRenderer::StudioDrawModel( int flags )
 	{
 		lighting.plightvec = dir;
 		IEngineStudio.StudioDynamicLight(m_pCurrentEntity, &lighting );
+		WorldLight_Model( m_pCurrentEntity, &lighting );
 
 		IEngineStudio.StudioEntityLight( &lighting );
 
@@ -1780,6 +1782,7 @@ int CStudioModelRenderer::StudioDrawPlayer( int flags, entity_state_t *pplayer )
 
 		lighting.plightvec = dir;
 		IEngineStudio.StudioDynamicLight(m_pCurrentEntity, &lighting );
+		WorldLight_Model( m_pCurrentEntity, &lighting );
 
 		IEngineStudio.StudioEntityLight( &lighting );
 
