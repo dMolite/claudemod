@@ -425,6 +425,7 @@ public:
 	void MessageAdd( const char *pName, float time );
 	void MessageAdd(client_textmessage_t * newMessage );
 	void MessageDrawScan( client_textmessage_t *pMessage, float time );
+	void MessageDrawModern( client_textmessage_t *pMessage, float time );
 	void MessageScanStart( void );
 	void MessageScanNextChar( void );
 	void Reset( void );

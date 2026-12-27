@@ -1,7 +1,7 @@
 //=============================================================================
 //
-// Purpose: New look for health, armor, ammo, weapon menu, pickups, damage, flashlight, crosshair
-// and train, see hud_modern.h
+// Purpose: New look for health, armor, ammo, weapon menu, pickups, damage, flashlight, crosshair,
+// train and messages, see hud_modern.h
 //
 // All sizes are for a screen height of 1080 and scaled to the real one.
 //
@@ -67,6 +67,13 @@ int HUD_GetWeaponCrosshair( int iId, bool bZoomed );
 #define TRAIN_WIDTH		50.0f
 #define TRAIN_ROW		19.0f
 
+#define TEXT_SIZE		32.0f	// of the font
+#define TEXT_LINE		40.0f
+#define TITLE_SIZE		44.0f	// chapter names
+#define TITLE_LINE		54.0f
+#define MAX_TEXTS		16
+#define MAX_TEXT_COLORS	8192
+
 #define LOW_HEALTH		25
 #define LOW_CLIP		0.25f	// part of the clip
 
@@ -96,6 +103,17 @@ struct digits_t
 	int		iHeight;
 	int		iCell;			// width of one digit
 	int		iWantedHeight;	// 0 = has to be created
+};
+
+// All characters of a Windows font in a texture, 16 in a row
+struct font_t
+{
+	GLuint	iTexture;
+	int		iWidth, iHeight;	// of the texture
+	int		iCellWidth, iCellHeight;
+	int		iPad;				// empty space left and right in the cell
+	int		iWantedHeight;		// 0 = has to be created
+	int		iAdvance[256];
 };
 
 // A value that is shown as a bar. Lost parts stay visible for a moment.
@@ -146,6 +164,7 @@ static int		s_iReload = 0;
 static GLuint	s_iProgram = 0;
 static GLuint	s_iVertexArray = 0;
 static digits_t	s_Big, s_Small;
+static font_t	s_TextFont, s_TitleFont;
 
 static float	s_flScale = 1.0f;
 static float	s_flTime = 0.0f;
@@ -177,6 +196,11 @@ static float	s_flFlashlight = 0.0f;	// 0-1, hidden while it is off and full
 static int		s_iTrain = 0;			// 0 = not on a train
 static int		s_iLastTrain = 0;
 static float	s_flTrainFlash = 0.0f;
+
+static struct { const char *pszText; float x, y; bool bTitle; int iFirstColor; } s_Texts[MAX_TEXTS];
+static int		s_iNumTexts = 0;
+static struct { float r, g, b, a; } s_TextColors[MAX_TEXT_COLORS];
+static int		s_iNumTextColors = 0;
 
 static bool		s_bCrosshair, s_bCrosshairTarget;
 static int		s_iCrosshair;
@@ -221,6 +245,7 @@ void ModernHud_VidInit( void )
 	ModernHud_ClearPain();
 	s_flHitMark = 0.0f;
 	s_iTrain = s_iLastTrain = 0;
+	s_iNumTexts = s_iNumTextColors = 0;
 	s_iLastWeapon = -1;
 }
 
@@ -236,6 +261,8 @@ bool ModernHud_Active( void )
 		s_iReload = GLCore_ReloadCount();
 		memset( &s_Big, 0, sizeof( s_Big ) );
 		memset( &s_Small, 0, sizeof( s_Small ) );
+		memset( &s_TextFont, 0, sizeof( s_TextFont ) );
+		memset( &s_TitleFont, 0, sizeof( s_TitleFont ) );
 		glGenVertexArrays( 1, &s_iVertexArray );
 		s_iProgram = GLCore_LoadProgram( "gl_shaders/vs_hud.vert", "gl_shaders/fs_hud.frag" );
 	}
@@ -339,6 +366,29 @@ void ModernHud_SetFlashlight( bool bOn, int iBattery )
 	s_bFlashlight = true;
 	s_bFlashlightOn = bOn;
 	s_iBattery = iBattery;
+}
+
+void ModernHud_AddText( const char *pszText, float x, float y, bool bTitle )
+{
+	if ( s_iNumTexts >= MAX_TEXTS )
+		return;
+	s_Texts[s_iNumTexts].pszText = pszText;
+	s_Texts[s_iNumTexts].x = x;
+	s_Texts[s_iNumTexts].y = y;
+	s_Texts[s_iNumTexts].bTitle = bTitle;
+	s_Texts[s_iNumTexts].iFirstColor = s_iNumTextColors;
+	s_iNumTexts++;
+}
+
+void ModernHud_AddTextColor( float r, float g, float b, float flAlpha )
+{
+	if ( s_iNumTextColors >= MAX_TEXT_COLORS )
+		return;
+	s_TextColors[s_iNumTextColors].r = r;
+	s_TextColors[s_iNumTextColors].g = g;
+	s_TextColors[s_iNumTextColors].b = b;
+	s_TextColors[s_iNumTextColors].a = flAlpha;
+	s_iNumTextColors++;
 }
 
 void ModernHud_SetTrain( int iPosition )
@@ -484,6 +534,85 @@ static void CreateDigits( digits_t &digits, int iWantedHeight )
 	}
 	if ( hBitmap )
 		DeleteObject( hBitmap );
+	if ( hDC )
+		DeleteDC( hDC );
+}
+
+static void CreateTextFont( font_t &font, int iWantedHeight )
+{
+	glDeleteTextures( 1, &font.iTexture );
+	memset( &font, 0, sizeof( font ) );
+	font.iWantedHeight = iWantedHeight;	// also if it fails, do not try every frame
+
+	HDC hDC = CreateCompatibleDC( NULL );
+	// The default charset fits to the language of Windows
+	HFONT hFont = CreateFontA( -iWantedHeight, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_TT_PRECIS,
+		CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_SWISS, "Bahnschrift" );
+	if ( hDC && hFont )
+	{
+		HGDIOBJ hOldFont = SelectObject( hDC, hFont );
+		TEXTMETRICA tm;
+		memset( &tm, 0, sizeof( tm ) );
+		GetTextMetricsA( hDC, &tm );
+
+		int iWidest = 1;
+		for ( int i = 32; i < 256; i++ )
+		{
+			const char ch = (char)i;
+			SIZE size;
+			if ( GetTextExtentPoint32A( hDC, &ch, 1, &size ) )
+				font.iAdvance[i] = size.cx;
+			iWidest = max( iWidest, font.iAdvance[i] );
+		}
+		font.iPad = max( 1, iWantedHeight / 8 );
+		font.iCellWidth = iWidest + font.iPad * 2;
+		font.iCellHeight = max( 1, (int)tm.tmHeight ) + 2;
+		font.iWidth = font.iCellWidth * 16;
+		font.iHeight = font.iCellHeight * 14;
+
+		BITMAPINFO bmi;
+		memset( &bmi, 0, sizeof( bmi ) );
+		bmi.bmiHeader.biSize = sizeof( bmi.bmiHeader );
+		bmi.bmiHeader.biWidth = font.iWidth;
+		bmi.bmiHeader.biHeight = -font.iHeight;
+		bmi.bmiHeader.biPlanes = 1;
+		bmi.bmiHeader.biBitCount = 32;
+		DWORD *pBits = NULL;
+		HBITMAP hBitmap = CreateDIBSection( hDC, &bmi, DIB_RGB_COLORS, (void **)&pBits, NULL, 0 );
+		if ( hBitmap && pBits )
+		{
+			HGDIOBJ hOldBitmap = SelectObject( hDC, hBitmap );
+			SetTextColor( hDC, RGB( 255, 255, 255 ) );
+			SetBkMode( hDC, TRANSPARENT );
+			for ( int i = 32; i < 256; i++ )
+			{
+				const char ch = (char)i;
+				TextOutA( hDC, ( i % 16 ) * font.iCellWidth + font.iPad, ( i / 16 - 2 ) * font.iCellHeight + 1, &ch, 1 );
+			}
+			GdiFlush();
+
+			glGenTextures( 1, &font.iTexture );
+			glBindTexture( GL_TEXTURE_2D, font.iTexture );
+			glPushClientAttrib( GL_CLIENT_PIXEL_STORE_BIT );
+			glPixelStorei( GL_UNPACK_SWAP_BYTES, GL_FALSE );
+			glPixelStorei( GL_UNPACK_ROW_LENGTH, 0 );
+			glPixelStorei( GL_UNPACK_SKIP_ROWS, 0 );
+			glPixelStorei( GL_UNPACK_SKIP_PIXELS, 0 );
+			glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+			glTexImage2D( GL_TEXTURE_2D, 0, GL_R8, font.iWidth, font.iHeight, 0, GL_BGRA, GL_UNSIGNED_BYTE, pBits );
+			glPopClientAttrib();
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+			SelectObject( hDC, hOldBitmap );
+		}
+		if ( hBitmap )
+			DeleteObject( hBitmap );
+		SelectObject( hDC, hOldFont );
+	}
+	if ( hFont )
+		DeleteObject( hFont );
 	if ( hDC )
 		DeleteDC( hDC );
 }
@@ -948,6 +1077,111 @@ static void DrawPain( float flCenterX, float flCenterY, float dt )
 	}
 }
 
+static float LineWidth( const font_t &font, const char *pszText )
+{
+	int iWidth = 0;
+	for ( ; *pszText && *pszText != '\n'; pszText++ )
+		iWidth += font.iAdvance[(unsigned char)*pszText];
+	return (float)iWidth;
+}
+
+static void DrawMessage( int iText, float flScreenWidth, float flScreenHeight )
+{
+	const bool bTitle = s_Texts[iText].bTitle;
+	const char *pszText = s_Texts[iText].pszText;
+	font_t &font = bTitle ? s_TitleFont : s_TextFont;
+	const int iFontSize = (int)max( 8.0f, S( bTitle ? TITLE_SIZE : TEXT_SIZE ) );
+	if ( font.iWantedHeight != iFontSize )
+		CreateTextFont( font, iFontSize );
+	if ( !font.iTexture )
+		return;
+
+	int iLines = 1;
+	float flWidest = LineWidth( font, pszText );
+	for ( const char *p = pszText; *p; p++ )
+	{
+		if ( *p == '\n' )
+		{
+			iLines++;
+			flWidest = max( flWidest, LineWidth( font, p + 1 ) );
+		}
+	}
+
+	// Smaller if it does not fit on the screen
+	float flLine = max( S( bTitle ? TITLE_LINE : TEXT_LINE ), (float)iFontSize );
+	float flShrink = min( 1.0f, flScreenWidth * 0.94f / max( flWidest, 1.0f ) );
+	flShrink = min( flShrink, flScreenHeight * 0.94f / ( iLines * flLine ) );
+	flLine *= flShrink;
+	flWidest *= flShrink;
+
+	const float flHeight = iLines * flLine;
+	const float px = s_Texts[iText].x, py = s_Texts[iText].y;
+	float flTop = py == -1.0f ? ( flScreenHeight - flHeight ) * 0.5f : py < 0.0f ? ( 1.0f + py ) * flScreenHeight - flHeight : py * flScreenHeight;
+	flTop = floorf( max( 0.0f, min( flTop, flScreenHeight - flHeight ) ) );
+
+	glBindTexture( GL_TEXTURE_2D, font.iTexture );
+	glUniform1i( glGetUniformLocation( s_iProgram, "u_Shape" ), SHAPE_TEXT );
+	glUniform1f( glGetUniformLocation( s_iProgram, "u_Grow" ), 0.0f );
+	const GLint iRect = glGetUniformLocation( s_iProgram, "u_Rect" );
+	const GLint iTexRect = glGetUniformLocation( s_iProgram, "u_TexRect" );
+	const GLint iColor = glGetUniformLocation( s_iProgram, "u_Color" );
+	const float w = font.iCellWidth * flShrink, h = font.iCellHeight * flShrink;
+	const float flShadow = max( 1.0f, S( 2 ) );
+
+	// All shadows first, so that none falls on a neighbour
+	float flTitleAlpha = 0.0f;
+	for ( int iPass = 0; iPass < 2; iPass++ )
+	{
+		int iChar = s_Texts[iText].iFirstColor;
+		float y = flTop;
+		const char *p = pszText;
+		for ( int iLine = 0; iLine < iLines; iLine++, y += flLine )
+		{
+			const float flWidth = LineWidth( font, p ) * flShrink;
+			float x = px == -1.0f ? ( flScreenWidth - flWidth ) * 0.5f : px < 0.0f ? ( 1.0f + px ) * flScreenWidth - flWidest : px * flScreenWidth;
+			x = floorf( max( 0.0f, min( x, flScreenWidth - flWidth ) ) );
+
+			for ( ; *p && *p != '\n'; p++, iChar++ )
+			{
+				const int c = (unsigned char)*p;
+				if ( iChar >= s_iNumTextColors )
+					return;
+				const float flAlpha = s_TextColors[iChar].a;
+				if ( c > 32 && flAlpha > 0.0f )
+				{
+					const float u = (float)( ( c % 16 ) * font.iCellWidth ) / font.iWidth, v = (float)( ( c / 16 - 2 ) * font.iCellHeight ) / font.iHeight;
+					const float flOffset = iPass ? 0.0f : flShadow;
+					glUniform4f( iTexRect, u, v, u + (float)font.iCellWidth / font.iWidth, v + (float)font.iCellHeight / font.iHeight );
+					glUniform4f( iRect, x - font.iPad * flShrink + flOffset, y + flOffset, w, h );
+					if ( iPass )
+						glUniform4f( iColor, s_TextColors[iChar].r, s_TextColors[iChar].g, s_TextColors[iChar].b, flAlpha );
+					else
+						glUniform4f( iColor, COLOR_SHADOW.r, COLOR_SHADOW.g, COLOR_SHADOW.b, flAlpha * 0.7f );
+					glDrawArrays( GL_TRIANGLE_STRIP, 0, 4 );
+					flTitleAlpha += iPass ? flAlpha : 0.0f;
+				}
+				else if ( iPass && c <= 32 )
+					flTitleAlpha += flAlpha;
+				x += font.iAdvance[c] * flShrink;
+			}
+			if ( *p )
+				p++;	// line break
+		}
+	}
+
+	// A line grows under chapter names while they are written
+	if ( bTitle && flWidest > 0.0f )
+	{
+		const int iNumChars = strlen( pszText ) - ( iLines - 1 );
+		const float flPart = min( 1.0f, flTitleAlpha / max( iNumChars, 1 ) );
+		const float flLength = flWidest * 0.5f * flPart, flThick = max( 2.0f, S( 4 ) );
+		const float x = px == -1.0f ? ( flScreenWidth - flLength ) * 0.5f : px < 0.0f ? ( 1.0f + px ) * flScreenWidth - flLength : px * flScreenWidth;
+		const float y = flTop + flHeight + S( 4 );
+		DrawShape( SHAPE_BOX, x + 1.0f, y + 1.0f, flLength, flThick, COLOR_SHADOW, flPart * 0.55f, flThick * 0.5f );
+		DrawShape( SHAPE_BOX, x, y, flLength, flThick, COLOR_NORMAL, flPart * 0.95f, flThick * 0.5f );
+	}
+}
+
 // One layer of the crosshair, the dark one is a pixel larger on every side
 struct crosshairlayer_t
 {
@@ -1137,7 +1371,7 @@ void ModernHud_Draw( void )
 	if ( !bHitMark )
 		s_flHitMark = 0.0f;
 
-	if ( ( bHitMark || s_bCrosshair || s_bHealth || s_bArmor || s_bAmmo || s_bMenu || s_iNumPickups || s_iNumDamage || s_bPain || s_bFlashlight || s_iTrain ) && ModernHud_Active() )
+	if ( ( bHitMark || s_bCrosshair || s_bHealth || s_bArmor || s_bAmmo || s_bMenu || s_iNumPickups || s_iNumDamage || s_bPain || s_bFlashlight || s_iTrain || s_iNumTexts ) && ModernHud_Active() )
 	{
 		CGLStateGuard guard;
 
@@ -1196,6 +1430,8 @@ void ModernHud_Draw( void )
 				DrawAmmo( viewport[2] - S( MARGIN_X ), flBottom, dt );
 			for ( int i = 0; i < s_iNumPickups; i++ )
 				DrawPickup( s_Pickups[i], (float)viewport[2], (float)viewport[3] );
+			for ( int i = 0; i < s_iNumTexts; i++ )
+				DrawMessage( i, (float)viewport[2], (float)viewport[3] );
 			if ( s_bMenu )
 				DrawWeaponMenu( dt );
 		}
@@ -1203,6 +1439,7 @@ void ModernHud_Draw( void )
 
 	s_bHealth = s_bArmor = s_bAmmo = s_bMenu = s_bPain = s_bFlashlight = s_bCrosshair = false;
 	s_iNumWeapons = s_iNumPickups = s_iNumDamage = 0;
+	s_iNumTexts = s_iNumTextColors = 0;
 	if ( !s_iTrain )
 		s_iLastTrain = 0;
 	s_iTrain = 0;

@@ -102,6 +102,12 @@ void ModernHud_ShowPain( void );	// call every frame in which it is visible
 
 void ModernHud_SetFlashlight( bool bOn, int iBattery );
 
+// One message. x and y are like in titles.txt: 0-1, -1 = centered, other negative values from the
+// right or bottom. The text has to stay valid until ModernHud_Draw. A colour with alpha follows
+// for every character except line breaks, in the same order.
+void ModernHud_AddText( const char *pszText, float x, float y, bool bTitle );
+void ModernHud_AddTextColor( float r, float g, float b, float flAlpha );
+
 // Lever of a train: 1 stop, 2-4 forward, 5 back
 void ModernHud_SetTrain( int iPosition );
 
@@ -128,6 +134,8 @@ inline void ModernHud_AddPain( const float * ) {}
 inline void ModernHud_ClearPain( void ) {}
 inline void ModernHud_ShowPain( void ) {}
 inline void ModernHud_SetFlashlight( bool, int ) {}
+inline void ModernHud_AddText( const char *, float, float, bool ) {}
+inline void ModernHud_AddTextColor( float, float, float, float ) {}
 inline void ModernHud_SetTrain( int ) {}
 inline bool ModernHud_CrosshairActive( void ) { return false; }
 inline void ModernHud_SetCrosshair( int, bool, bool ) {}

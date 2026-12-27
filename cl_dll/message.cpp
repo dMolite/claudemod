@@ -24,6 +24,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "parsemsg.h"
+#include "hud_modern.h"
 
 DECLARE_MESSAGE( m_Message, HudText )
 DECLARE_MESSAGE( m_Message, GameTitle )
@@ -269,7 +270,7 @@ void CHudMessage::MessageDrawScan( client_textmessage_t *pMessage, float time )
 			width = 0;
 		}
 		else
-			width += gHUD.m_scrinfo.charWidths[*pText];
+			width += gHUD.m_scrinfo.charWidths[(unsigned char)*pText];
 		pText++;
 		length++;
 	}
@@ -313,6 +314,45 @@ void CHudMessage::MessageDrawScan( client_textmessage_t *pMessage, float time )
 		}
 
 		m_parms.y += gHUD.m_scrinfo.iCharHeight;
+	}
+}
+
+
+// Same timing and effects as MessageDrawScan, but the new HUD does the layout and drawing
+void CHudMessage::MessageDrawModern( client_textmessage_t *pMessage, float time )
+{
+	const int iPeak = max( max( pMessage->r1, pMessage->g1 ), max( (int)pMessage->b1, 1 ) );
+
+	// Chapter names, for example C1A1TITLE
+	const int iNameLength = pMessage->pName ? strlen( pMessage->pName ) : 0;
+	const bool bTitle = iNameLength >= 5 && strstr( pMessage->pName, "TITLE" ) != NULL;
+
+	m_parms.time = time;
+	m_parms.pMessage = pMessage;
+	m_parms.length = strlen( pMessage->pMessage );
+	m_parms.charTime = 0;
+	MessageScanStart();
+	const bool bFlicker = pMessage->effect == 1 && m_parms.charTime != 0;
+
+	ModernHud_AddText( pMessage->pMessage, pMessage->x, pMessage->y, bTitle );
+	m_parms.x = -1;		// MessageScanNextChar should not draw
+	for ( const char *pText = pMessage->pMessage; *pText; pText++ )
+	{
+		if ( *pText == '\n' )
+			continue;
+
+		MessageScanNextChar();
+		int r = m_parms.r, g = m_parms.g, b = m_parms.b;
+		if ( bFlicker )
+		{
+			r += pMessage->r2;
+			g += pMessage->g2;
+			b += pMessage->b2;
+		}
+
+		// The old text was added to the picture, dark meant transparent. Split into colour and alpha.
+		const int iMax = max( max( r, g ), max( b, 1 ) );
+		ModernHud_AddTextColor( (float)r / iMax, (float)g / iMax, (float)b / iMax, min( 1.0f, (float)iMax / iPeak ) );
 	}
 }
 
@@ -397,7 +437,10 @@ int CHudMessage::Draw( float fTime )
 				// effect 0 is fade in/fade out
 				// effect 1 is flickery credits
 				// effect 2 is write out (training room)
-				MessageDrawScan( pMessage, messageTime );
+				if ( ModernHud_Active() )
+					MessageDrawModern( pMessage, messageTime );
+				else
+					MessageDrawScan( pMessage, messageTime );
 
 				drawn++;
 			}
