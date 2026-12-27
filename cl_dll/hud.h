@@ -594,6 +594,7 @@ public:
 	}
 
 	
+	const char *GetSpriteName( int index ) const { return m_rgszSpriteNames + index * MAX_SPRITE_NAME_LENGTH; }
 	int GetSpriteIndex( const char *SpriteName );	// gets a sprite index, for use in the m_rghSprites[] array
 
 	CHudAmmo		m_Ammo;

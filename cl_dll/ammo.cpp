@@ -1081,6 +1081,31 @@ int CHudAmmo::DrawWList(float flTime)
 		}
 	}
 		
+	if ( ModernHud_Active() )
+	{
+		ModernHud_SetWeaponMenu( iActiveSlot );
+		for ( i = 0; i < MAX_WEAPON_SLOTS; i++ )
+		{
+			for ( int iPos = 0; iPos < MAX_WEAPON_POSITIONS; iPos++ )
+			{
+				WEAPON *p = gWR.GetWeaponSlot( i, iPos );
+				if ( !p || !p->iId )
+					continue;
+
+				hudweapon_t weapon;
+				weapon.iId = p->iId;
+				weapon.iSlot = i;
+				weapon.pszName = p->szName;
+				weapon.bSelected = gpActiveSel == p;
+				weapon.bHasAmmo = gWR.HasAmmo( p ) != 0;
+				weapon.flAmmo = p->iAmmoType > 0 && p->iMax1 > 0 ? (float)gWR.CountAmmo( p->iAmmoType ) / p->iMax1 : -1.0f;
+				weapon.flAmmo2 = p->iAmmo2Type > 0 && p->iMax2 > 0 ? (float)gWR.CountAmmo( p->iAmmo2Type ) / p->iMax2 : -1.0f;
+				ModernHud_AddWeapon( weapon );
+			}
+		}
+		return 1;
+	}
+
 	// Draw top line
 	for ( i = 0; i < MAX_WEAPON_SLOTS; i++ )
 	{

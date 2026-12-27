@@ -25,6 +25,7 @@
 #include <stdio.h>
 
 #include "ammohistory.h"
+#include "hud_modern.h"
 
 HistoryResource gHR;
 
@@ -102,6 +103,49 @@ void HistoryResource :: CheckClearHistory( void )
 	iCurrentHistorySlot = 0;
 }
 
+// Hands one entry over to the new HUD
+static void AddModernPickup( int iRow, int iType, int iId, int iCount, float flTimeLeft )
+{
+	hudpickup_t pickup;
+	memset( &pickup, 0, sizeof( pickup ) );
+	pickup.iRow = iRow;
+	pickup.iCount = iCount;
+	pickup.flTimeLeft = flTimeLeft;
+	pickup.flAge = HISTORY_DRAW_TIME - flTimeLeft;
+	pickup.bHasAmmo = true;
+
+	if ( iType == HISTSLOT_AMMO )
+	{
+		pickup.iType = PICKUP_AMMO;
+		for ( int i = 0; i < MAX_WEAPONS && !pickup.iWeaponId; i++ )
+		{
+			const WEAPON *p = gWR.GetWeapon( i );
+			if ( !p->iId || ( p->iAmmoType != iId && p->iAmmo2Type != iId ) )
+				continue;
+			pickup.iWeaponId = p->iId;
+			pickup.bSecondary = p->iAmmoType != iId;
+		}
+	}
+	else if ( iType == HISTSLOT_WEAP )
+	{
+		WEAPON *p = gWR.GetWeapon( iId );
+		if ( !p->iId )
+			return;	// not known yet
+		pickup.iType = PICKUP_WEAPON;
+		pickup.iWeaponId = p->iId;
+		strncpy( pickup.szName, p->szName, sizeof( pickup.szName ) - 1 );
+		pickup.bHasAmmo = gWR.HasAmmo( p ) != 0;
+	}
+	else
+	{
+		if ( !iId )
+			return;	// sprite not loaded
+		pickup.iType = PICKUP_ITEM;
+		strncpy( pickup.szName, gHUD.GetSpriteName( iId ), MAX_SPRITE_NAME_LENGTH );	// can be without a zero at the end
+	}
+	ModernHud_AddPickup( pickup );
+}
+
 //
 // Draw Ammo pickup history
 //
@@ -117,6 +161,10 @@ int HistoryResource :: DrawAmmoHistory( float flTime )
 			{  // pic drawing time has expired
 				memset( &rgAmmoHistory[i], 0, sizeof(HIST_ITEM) );
 				CheckClearHistory();
+			}
+			else if ( ModernHud_Active() )
+			{
+				AddModernPickup( i, rgAmmoHistory[i].type, rgAmmoHistory[i].iId, rgAmmoHistory[i].iCount, rgAmmoHistory[i].DisplayTime - flTime );
 			}
 			else if ( rgAmmoHistory[i].type == HISTSLOT_AMMO )
 			{

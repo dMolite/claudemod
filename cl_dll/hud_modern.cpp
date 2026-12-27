@@ -1,6 +1,6 @@
 //=============================================================================
 //
-// Purpose: New look for health, armor and ammo, see hud_modern.h
+// Purpose: New look for health, armor, ammo, weapon menu and pickups, see hud_modern.h
 //
 // All sizes are for a screen height of 1080 and scaled to the real one.
 //
@@ -15,6 +15,7 @@
 #include "hud.h"
 #include "cl_util.h"
 #include "gl_core.h"
+#include "hud_image.h"
 #include "hud_modern.h"
 
 // Clip size and ammo symbol of a weapon, see hl_weapons.cpp
@@ -31,6 +32,20 @@ int HUD_GetWeaponAmmoIcon( int iId );
 #define ARMOR_BAR		130.0f
 #define AMMO_BAR		210.0f
 #define MAX_ROUNDS		20		// clips up to this size show every round
+
+#define MENU_X			32.0f
+#define MENU_Y			28.0f
+#define TAB_WIDTH		44.0f	// a closed slot
+#define CARD_WIDTH		256.0f	// a weapon in the open slot
+#define CARD_HEIGHT		72.0f
+#define MENU_GAP		6.0f
+#define MENU_SLOTS		5
+#define MAX_MENU_WEAPONS	32
+
+#define PICKUP_BOTTOM	132.0f	// above the ammo
+#define PICKUP_ROW		56.0f
+#define PICKUP_FADE		0.6f	// seconds
+#define MAX_PICKUPS		16
 
 #define LOW_HEALTH		25
 #define LOW_CLIP		0.25f	// part of the clip
@@ -109,6 +124,14 @@ static bool		s_bHealth, s_bArmor, s_bAmmo;
 static int		s_iHealth, s_iArmor;
 static int		s_iWeaponId, s_iClip, s_iReserve, s_iSecondary;
 
+static bool		s_bMenu;
+static int		s_iActiveSlot;
+static hudweapon_t	s_Weapons[MAX_MENU_WEAPONS];
+static int		s_iNumWeapons;
+static float	s_flMenuOpen = 0.0f;	// 0-1, fades in
+static hudpickup_t	s_Pickups[MAX_PICKUPS];
+static int		s_iNumPickups;
+
 static bar_t	s_HealthBar, s_ArmorBar, s_ClipBar;
 static int		s_iLastWeapon = -1;
 static int		s_iSeenClip = 0;	// largest clip seen, if the weapon does not tell
@@ -123,6 +146,8 @@ void ModernHud_VidInit( void )
 {
 	s_HealthBar.bValid = s_ArmorBar.bValid = s_ClipBar.bValid = false;
 	s_bHealth = s_bArmor = s_bAmmo = false;
+	s_bMenu = false;
+	s_iNumWeapons = s_iNumPickups = 0;
 	s_iLastWeapon = -1;
 }
 
@@ -175,6 +200,25 @@ void ModernHud_SetAmmo( int iWeaponId, int iClip, int iReserve, int iSecondary )
 	s_iClip = iClip;
 	s_iReserve = iReserve;
 	s_iSecondary = iSecondary;
+}
+
+void ModernHud_SetWeaponMenu( int iActiveSlot )
+{
+	s_bMenu = true;
+	s_iActiveSlot = iActiveSlot;
+	s_iNumWeapons = 0;
+}
+
+void ModernHud_AddWeapon( const hudweapon_t &weapon )
+{
+	if ( s_iNumWeapons < MAX_MENU_WEAPONS && weapon.iSlot >= 0 && weapon.iSlot < MENU_SLOTS )
+		s_Weapons[s_iNumWeapons++] = weapon;
+}
+
+void ModernHud_AddPickup( const hudpickup_t &pickup )
+{
+	if ( s_iNumPickups < MAX_PICKUPS )
+		s_Pickups[s_iNumPickups++] = pickup;
 }
 
 //-----------------------------------------------------------------------------
@@ -525,9 +569,175 @@ static void DrawAmmo( float flRight, float flBottom, float dt )
 	}
 }
 
+// Fits a picture of the game into the rectangle. False if there is none.
+static bool DrawImage( const char *pszList, const char *pszName, float x, float y, float w, float h, bool bRight, const color_t &color, float flAlpha )
+{
+	const hudimage_t &image = HudImage_Get( pszList, pszName );
+	if ( !image.iTexture )
+		return false;
+
+	const float flSize = min( w / image.iWidth, h / image.iHeight );
+	const float flWidth = floorf( image.iWidth * flSize + 0.5f );
+	const float flHeight = floorf( image.iHeight * flSize + 0.5f );
+	x += bRight ? w - flWidth : floorf( ( w - flWidth ) * 0.5f );
+	y += floorf( ( h - flHeight ) * 0.5f );
+
+	glBindTexture( GL_TEXTURE_2D, image.iTexture );
+	glUniform4f( glGetUniformLocation( s_iProgram, "u_TexRect" ), 0.0f, 0.0f, 1.0f, 1.0f );
+	const float flShadow = max( 1.0f, S( 2 ) );
+	DrawShape( SHAPE_TEXT, x + flShadow, y + flShadow, flWidth, flHeight, COLOR_SHADOW, flAlpha * 0.55f );
+	DrawShape( SHAPE_TEXT, x, y, flWidth, flHeight, color, flAlpha );
+	return true;
+}
+
+// Symbol of the ammo a weapon uses, centred
+static void DrawAmmoIcon( int iWeaponId, bool bSecondary, float flCenterX, float flCenterY, float flSize, const color_t &color, float flAlpha )
+{
+	const int iIcon = bSecondary ? AMMOICON_BULLET : HUD_GetWeaponAmmoIcon( iWeaponId );
+	const float flWidth = iIcon != AMMOICON_BULLET ? flSize : floorf( flSize * ( bSecondary ? 0.54f : 0.38f ) );
+	DrawShape( SHAPE_AMMO + iIcon, floorf( flCenterX - flWidth * 0.5f ), floorf( flCenterY - flSize * 0.5f ), flWidth, flSize, color, flAlpha );
+}
+
+static void DrawWeaponCard( const hudweapon_t &weapon, float x, float y, float flFade )
+{
+	const float w = S( CARD_WIDTH ), h = S( CARD_HEIGHT ), flRadius = S( 5 );
+	const color_t color = weapon.bHasAmmo ? COLOR_NORMAL : COLOR_LOW;
+	const float flAlpha = flFade * ( weapon.bSelected ? 1.0f : 0.7f );
+
+	DrawShape( SHAPE_BOX, x, y, w, h, COLOR_SHADOW, 0.68f * flFade, flRadius );
+	if ( weapon.bSelected )
+	{
+		DrawShape( SHAPE_BOX, x, y, w, h, color, 0.2f * flFade, flRadius );
+		DrawShape( SHAPE_BOX, x, y, S( 4 ), h, color, flFade, S( 2 ) );
+	}
+
+	const float flBorder = S( 12 );
+	if ( !DrawImage( weapon.pszName, "weapon", x + flBorder, y + S( 4 ), w - flBorder * 2.0f, h - S( 14 ), false, color, flAlpha ) )
+		DrawAmmoIcon( weapon.iId, false, x + w * 0.5f, y + h * 0.5f, S( 40 ), color, flAlpha );
+
+	// Ammo that is left, two halves if there are two types
+	if ( weapon.flAmmo >= 0.0f )
+	{
+		const float flBar = max( 2.0f, S( 3 ) );
+		const float flBarY = y + h - S( 5 ) - flBar;
+		const bool bTwo = weapon.flAmmo2 >= 0.0f;
+		const float flWidth = bTwo ? floorf( ( w - flBorder * 3.0f ) * 0.5f ) : w - flBorder * 2.0f;
+		for ( int i = 0; i < ( bTwo ? 2 : 1 ); i++ )
+		{
+			const float flFraction = min( i ? weapon.flAmmo2 : weapon.flAmmo, 1.0f );
+			const float flX = x + flBorder + i * ( flWidth + flBorder );
+			DrawShape( SHAPE_BOX, flX, flBarY, flWidth, flBar, color, 0.2f * flFade, flBar * 0.5f );
+			if ( flFraction > 0.0f )
+				DrawShape( SHAPE_BOX, flX, flBarY, max( flBar, floorf( flWidth * flFraction ) ), flBar, color, flAlpha, flBar * 0.5f );
+		}
+	}
+}
+
+static void DrawWeaponMenu( float dt )
+{
+	s_flMenuOpen = min( s_flMenuOpen + dt * 10.0f, 1.0f );
+	const float flFade = 0.3f + 0.7f * s_flMenuOpen;
+	const float flGap = S( MENU_GAP ), flTabHeight = S( 38 ), flMark = S( 8 );
+	const float flTop = S( MENU_Y );
+	float x = S( MENU_X );
+
+	for ( int iSlot = 0; iSlot < MENU_SLOTS; iSlot++ )
+	{
+		const bool bOpen = iSlot == s_iActiveSlot;
+		const float w = S( bOpen ? CARD_WIDTH : TAB_WIDTH );
+
+		int iWeapons = 0;
+		bool bAmmo = false;
+		for ( int i = 0; i < s_iNumWeapons; i++ )
+		{
+			if ( s_Weapons[i].iSlot == iSlot )
+			{
+				iWeapons++;
+				bAmmo = bAmmo || s_Weapons[i].bHasAmmo;
+			}
+		}
+
+		// Number of the slot
+		const color_t color = iWeapons && !bAmmo ? COLOR_LOW : COLOR_NORMAL;
+		DrawShape( SHAPE_BOX, x, flTop, w, flTabHeight, COLOR_SHADOW, 0.68f * flFade, S( 5 ) );
+		if ( bOpen )
+			DrawShape( SHAPE_BOX, x, flTop, w, flTabHeight, color, 0.2f * flFade, S( 5 ) );
+		DrawNumber( s_Small, x + floorf( ( S( TAB_WIDTH ) - s_Small.iCell ) * 0.5f ), flTop + floorf( ( flTabHeight - s_Small.iHeight ) * 0.5f ), iSlot + 1,
+			color, flFade * ( bOpen ? 1.0f : iWeapons ? 0.7f : 0.25f ) );
+
+		// Below: pictures in the open slot, a mark for every weapon in the others
+		float y = flTop + flTabHeight + flGap;
+		for ( int i = 0; i < s_iNumWeapons; i++ )
+		{
+			const hudweapon_t &weapon = s_Weapons[i];
+			if ( weapon.iSlot != iSlot )
+				continue;
+
+			if ( bOpen )
+			{
+				DrawWeaponCard( weapon, x, y, flFade );
+				y += S( CARD_HEIGHT ) + flGap;
+			}
+			else
+			{
+				DrawShape( SHAPE_BOX, x, y, w, flMark, COLOR_SHADOW, 0.68f * flFade, S( 2 ) );
+				DrawShape( SHAPE_BOX, x, y, w, flMark, weapon.bHasAmmo ? COLOR_NORMAL : COLOR_LOW, 0.6f * flFade, S( 2 ) );
+				y += flMark + max( 2.0f, S( 4 ) );
+			}
+		}
+		x += w + flGap;
+	}
+}
+
+static void DrawPickup( const hudpickup_t &pickup, float flScreenWidth, float flScreenHeight )
+{
+	// A second column if the screen is too low
+	const float flRow = S( PICKUP_ROW );
+	const int iRows = max( 1, (int)( ( flScreenHeight - S( PICKUP_BOTTOM ) - S( MENU_Y ) ) / flRow ) );
+
+	const float flIn = min( max( pickup.flAge, 0.0f ) / 0.18f, 1.0f );
+	const float flFade = flIn * min( pickup.flTimeLeft / PICKUP_FADE, 1.0f );
+	const float flFlash = 1.0f - min( max( pickup.flAge, 0.0f ) / 0.5f, 1.0f );
+	const bool bRed = pickup.iType == PICKUP_WEAPON && !pickup.bHasAmmo;
+	const color_t color = Blend( bRed ? COLOR_LOW : COLOR_NORMAL, COLOR_LOSS, flFlash * 0.6f );
+	const float flAlpha = 0.9f * flFade;
+
+	const float flWidth = S( 176 );
+	const float flRight = flScreenWidth - S( MARGIN_X ) - ( pickup.iRow / iRows ) * S( 200 ) + floorf( S( 40 ) * ( 1.0f - flIn ) * ( 1.0f - flIn ) );
+	const float y = flScreenHeight - S( PICKUP_BOTTOM ) - ( pickup.iRow % iRows + 1 ) * flRow;
+	const float flMiddle = y + floorf( flRow * 0.5f );
+
+	if ( pickup.iType == PICKUP_AMMO )
+	{
+		// Symbol at the right, all numbers end in the same column
+		const float flIcon = S( 32 );
+		const float flPlus = S( 13 ), flThick = max( 2.0f, S( 3 ) );
+		const float flNumber = flRight - flIcon - S( 14 ) - NumberWidth( s_Small, pickup.iCount );
+		const float flPlusX = flNumber - S( 6 ) - flPlus;
+		DrawShape( SHAPE_BOX, flPlusX, flMiddle - S( 14 ), flRight - flPlusX, S( 28 ), COLOR_SHADOW, 0.42f * flFade, S( 14 ), S( 40 ) );
+		DrawShape( SHAPE_BOX, flPlusX, flMiddle - floorf( flThick * 0.5f ), flPlus, flThick, color, flAlpha );
+		DrawShape( SHAPE_BOX, flPlusX + floorf( ( flPlus - flThick ) * 0.5f ), flMiddle - floorf( flThick * 0.5f ) - floorf( ( flPlus - flThick ) * 0.5f ), flThick, flPlus, color, flAlpha );
+		DrawNumber( s_Small, flNumber, flMiddle - floorf( s_Small.iHeight * 0.5f ), pickup.iCount, color, flAlpha );
+		DrawAmmoIcon( pickup.iWeaponId, pickup.bSecondary, flRight - flIcon * 0.5f, flMiddle, flIcon, color, flAlpha );
+		return;
+	}
+
+	const bool bWeapon = pickup.iType == PICKUP_WEAPON;
+	if ( !bWeapon && !HudImage_Get( "hud", pickup.szName ).iTexture )
+		return;
+
+	const float w = bWeapon ? flWidth : flRow;
+	DrawShape( SHAPE_BOX, flRight - w, flMiddle - S( 18 ), w, S( 36 ), COLOR_SHADOW, 0.42f * flFade, S( 16 ), S( 40 ) );
+	if ( !DrawImage( bWeapon ? pickup.szName : "hud", bWeapon ? "weapon" : pickup.szName, flRight - w, y + S( 3 ), w, flRow - S( 6 ), true, color, flAlpha ) && bWeapon )
+		DrawAmmoIcon( pickup.iWeaponId, false, flRight - S( 16 ), flMiddle, S( 32 ), color, flAlpha );
+}
+
 void ModernHud_Draw( void )
 {
-	if ( ( s_bHealth || s_bArmor || s_bAmmo ) && ModernHud_Active() )
+	if ( !s_bMenu )
+		s_flMenuOpen = 0.0f;
+
+	if ( ( s_bHealth || s_bArmor || s_bAmmo || s_bMenu || s_iNumPickups ) && ModernHud_Active() )
 	{
 		CGLStateGuard guard;
 
@@ -573,10 +783,15 @@ void ModernHud_Draw( void )
 				DrawHealthAndArmor( flBottom, dt );
 			if ( s_bAmmo )
 				DrawAmmo( viewport[2] - S( MARGIN_X ), flBottom, dt );
+			for ( int i = 0; i < s_iNumPickups; i++ )
+				DrawPickup( s_Pickups[i], (float)viewport[2], (float)viewport[3] );
+			if ( s_bMenu )
+				DrawWeaponMenu( dt );
 		}
 	}
 
-	s_bHealth = s_bArmor = s_bAmmo = false;
+	s_bHealth = s_bArmor = s_bAmmo = s_bMenu = false;
+	s_iNumWeapons = s_iNumPickups = 0;
 }
 
 #endif // _WIN32
