@@ -379,8 +379,8 @@ void LoadPortals (char *name)
 			Error ("LoadPortals: reading portal %i", i);
 		if (numpoints > MAX_POINTS_ON_WINDING)
 			Error ("LoadPortals: portal %i has too many points", i);
-		if ( (unsigned)leafnums[0] > portalleafs
-		|| (unsigned)leafnums[1] > portalleafs)
+		if ( (unsigned)leafnums[0] > (unsigned)portalleafs
+		|| (unsigned)leafnums[1] > (unsigned)portalleafs)
 			Error ("LoadPortals: reading portal %i", i);
 		
 		w = p->winding = NewWinding (numpoints);
@@ -397,7 +397,7 @@ void LoadPortals (char *name)
 			, &v[0], &v[1], &v[2]) != 3)
 				Error ("LoadPortals: reading portal %i", i);
 			for (k=0 ; k<3 ; k++)
-				w->points[j][k] = v[k];
+				w->points[j][k] = (vec_t)v[k];
 		}
 		fscanf (f, "\n");
 		

@@ -3,5 +3,9 @@
 #ifdef ARRAYSIZE
 #undef ARRAYSIZE
 #endif
+#pragma push_macro("HSPRITE")
+#ifdef HSPRITE
+#undef HSPRITE
+#endif
 #define HSPRITE WINDOWS_HSPRITE
 #endif

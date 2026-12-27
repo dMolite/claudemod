@@ -135,7 +135,7 @@ qboolean	TEX_InitFromWad (char *path)
 		// look and see if we're supposed to include the textures from this WAD in the bsp.
 		for (i = 0; i < nWadInclude; i++)
 		{
-			if (stricmp( pszWadInclude[i], pszWadFile ) == 0)
+			if (_stricmp( pszWadInclude[i], pszWadFile ) == 0)
 			{
 				wadInclude[nTexFiles-1] = true;
 			}
@@ -326,7 +326,7 @@ void WriteMiptex(void)
 
 	start = GetTickCount();
 	{
-		int			final_miptex, i;
+		int			i;
 		texinfo_t	*tx = texinfo;
 
 		// Sort them FIRST by wadfile and THEN by name for most efficient loading in the engine.
@@ -338,7 +338,7 @@ void WriteMiptex(void)
 			char *miptex_name = (char *)tx->miptex;
 			tx->miptex = FindMiptex( miptex_name );
 
-			// Free up the originally strdup()'ed miptex_name
+			// Free up the originally _strdup()'ed miptex_name
 			free( miptex_name );
 		}
 	}
@@ -408,7 +408,7 @@ int TexinfoForBrushTexture (plane_t *plane, brush_texture_t *bt, vec3_t origin)
 
 	// Very Sleazy Hack 104 - since the tx.miptex index will be bogus after we sort the miptex array later
 	// Put the string name of the miptex in this "index" until after we are done sorting it in WriteMiptex().
-	tx.miptex = (int)strdup(bt->name);
+	tx.miptex = (int)_strdup(bt->name);
 
 	// set the special flag
 	if (bt->name[0] == '*' 
@@ -470,21 +470,21 @@ int TexinfoForBrushTexture (plane_t *plane, brush_texture_t *bt, vec3_t origin)
 
 		for (i=0 ; i<2 ; i++)
 			for (j=0 ; j<3 ; j++)
-				tx.vecs[i][j] = vecs[i][j] / bt->scale[i];
+				tx.vecs[i][j] = (float)(vecs[i][j] / bt->scale[i]);
 	}
 	else
 	{
-		tx.vecs[0][0] = bt->UAxis[0] / bt->scale[0];
-		tx.vecs[0][1] = bt->UAxis[1] / bt->scale[0];
-		tx.vecs[0][2] = bt->UAxis[2] / bt->scale[0];
+		tx.vecs[0][0] = (float)(bt->UAxis[0] / bt->scale[0]);
+		tx.vecs[0][1] = (float)(bt->UAxis[1] / bt->scale[0]);
+		tx.vecs[0][2] = (float)(bt->UAxis[2] / bt->scale[0]);
 
-		tx.vecs[1][0] = bt->VAxis[0] / bt->scale[1];
-		tx.vecs[1][1] = bt->VAxis[1] / bt->scale[1];
-		tx.vecs[1][2] = bt->VAxis[2] / bt->scale[1];
+		tx.vecs[1][0] = (float)(bt->VAxis[0] / bt->scale[1]);
+		tx.vecs[1][1] = (float)(bt->VAxis[1] / bt->scale[1]);
+		tx.vecs[1][2] = (float)(bt->VAxis[2] / bt->scale[1]);
 	}
 
-	tx.vecs[0][3] = bt->shift[0] + DotProduct( origin, tx.vecs[0] );
-	tx.vecs[1][3] = bt->shift[1] + DotProduct( origin, tx.vecs[1] );
+	tx.vecs[0][3] = (float)(bt->shift[0] + DotProduct( origin, tx.vecs[0] ));
+	tx.vecs[1][3] = (float)(bt->shift[1] + DotProduct( origin, tx.vecs[1] ));
 
 	//
 	// find the texinfo

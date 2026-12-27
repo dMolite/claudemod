@@ -259,6 +259,11 @@ void FreeSurface (surface_t *s);
 
 node_t *AllocNode (void);
 
+int FaceSide (face_t *in, dplane_t *split);
+void SplitFaceTmp (face_t *in, dplane_t *split, face_t **front, face_t **back);
+int GetEdge (vec3_t p1, vec3_t p2, face_t *f);
+void FreePortals (node_t *node);
+
 //=============================================================================
 
 // cull.c

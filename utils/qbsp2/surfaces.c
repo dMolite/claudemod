@@ -64,9 +64,9 @@ void SubdivideFace (face_t *f, face_t **prevptr)
 			{
 				v = DotProduct (f->pts[i], tex->vecs[axis]);
 				if (v < mins)
-					mins = v;
+					mins = (float)v;
 				if (v > maxs)
-					maxs = v;
+					maxs = (float)v;
 			}
 		
 			if (maxs - mins <= subdivide_size)
@@ -78,8 +78,8 @@ void SubdivideFace (face_t *f, face_t **prevptr)
 			VectorCopy (tex->vecs[axis], temp);
 			v = VectorNormalize (temp);	
 
-			VectorCopy (temp, plane.normal);
-			plane.dist = (mins + subdivide_size - 16)/v;
+			VectorCopyTo (float, temp, plane.normal);
+			plane.dist = (float)((mins + subdivide_size - 16)/v);
 			next = f->next;
 			SplitFace (f, &plane, &front, &back);
 			if (!front || !back)
@@ -133,10 +133,7 @@ int TexelSize( face_t *f )
 	float		mins, maxs;
 	vec_t		v;
 	int			i, smax, tmax;
-	dplane_t	plane;
-	face_t		*front, *back, *next;
 	texinfo_t	*tex;
-	vec3_t		temp;
 
 // special (non-surface cached) faces don't need subdivision
 	if ( f->texturenum > numtexinfo )
@@ -157,11 +154,11 @@ int TexelSize( face_t *f )
 	{
 		v = DotProduct (f->pts[i], tex->vecs[0]);
 		if (v < mins)
-			mins = v;
+			mins = (float)v;
 		if (v > maxs)
-			maxs = v;
+			maxs = (float)v;
 	}
-	smax = maxs - mins;
+	smax = (int)(maxs - mins);
 
 	mins = 999999;
 	maxs = -999999;
@@ -170,11 +167,11 @@ int TexelSize( face_t *f )
 	{
 		v = DotProduct (f->pts[i], tex->vecs[1]);
 		if (v < mins)
-			mins = v;
+			mins = (float)v;
 		if (v > maxs)
-			maxs = v;
+			maxs = (float)v;
 	}
-	tmax = maxs - mins;
+	tmax = (int)(maxs - mins);
 
 	return smax * tmax;
 }
@@ -232,8 +229,8 @@ static	void InitHash (void)
 	
 	scale = sqrt(volume / NUM_HASH);
 
-	newsize[0] = size[0] / scale;
-	newsize[1] = size[1] / scale;
+	newsize[0] = (int)(size[0] / scale);
+	newsize[1] = (int)(size[1] / scale);
 
 	hash_scale[0] = newsize[0] / size[0];
 	hash_scale[1] = newsize[1] / size[1];
@@ -246,8 +243,8 @@ static	unsigned HashVec (vec3_t vec)
 {
 	unsigned	h;
 	
-	h =	hash_scale[0] * (vec[0] - hash_min[0]) * hash_scale[2]
-		+ hash_scale[1] * (vec[1] - hash_min[1]);
+	h =	(unsigned)(hash_scale[0] * (vec[0] - hash_min[0]) * hash_scale[2]
+		+ hash_scale[1] * (vec[1] - hash_min[1]));
 	if ( h >= NUM_HASH)
 		return NUM_HASH - 1;
 	return h;
@@ -313,9 +310,9 @@ int	GetVertex (vec3_t in, int planenum)
 	if (numvertexes == MAX_MAP_VERTS)
 		Error ("numvertexes == MAX_MAP_VERTS");
 
-	dvertexes[numvertexes].point[0] = vert[0];
-	dvertexes[numvertexes].point[1] = vert[1];
-	dvertexes[numvertexes].point[2] = vert[2];
+	dvertexes[numvertexes].point[0] = (float)vert[0];
+	dvertexes[numvertexes].point[1] = (float)vert[1];
+	dvertexes[numvertexes].point[2] = (float)vert[2];
 	numvertexes++;
 
 	return hv->num;

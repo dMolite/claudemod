@@ -101,7 +101,7 @@ write_error:
 
 				// ignore N_ and F_ files
 				strcpy(szShort, FindData.cFileName);
-				strupr(szShort);
+				_strupr(szShort);
 
 				if ((szShort[1] == '_') && ((szShort[0] == 'N') || (szShort[0] == 'F')))
 				{
@@ -122,7 +122,7 @@ write_error:
 							exit(EXIT_FAILURE);
 						}
 					}
-					ppszFiles[nFiles++] = strdup( szShort );
+					ppszFiles[nFiles++] = _strdup( szShort );
 				}
 			}
 			fContinue = FindNextFile(hFile, &FindData);

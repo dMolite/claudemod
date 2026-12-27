@@ -16,13 +16,13 @@
 #define _NOENUMQBOOL
 
 #include <windows.h>
+#include "qfont.h"	// pulls in STL headers, must precede the true/false macros in cmdlib.h
 
 extern "C" 
 {
 	#include "cmdlib.h"
 	#include "wadlib.h"
 }
-#include "qfont.h"
 
 #define DEFAULT_FONT "Arial"
 

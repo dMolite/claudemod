@@ -61,14 +61,13 @@ WindingCenter
 void	WindingCenter (winding_t *w, vec3_t center)
 {
 	int		i;
-	vec3_t	d1, d2, cross;
 	float	scale;
 
 	VectorCopy (vec3_origin, center);
 	for (i=0 ; i<w->numpoints ; i++)
 		VectorAdd (w->points[i], center, center);
 
-	scale = 1.0/w->numpoints;
+	scale = (float)(1.0/w->numpoints);
 	VectorScale (center, scale, center);
 }
 
@@ -81,7 +80,7 @@ portal_t	*prevleaknode;
 FILE	*pointfile, *linefile;
 void MarkLeakTrail (portal_t *n2)
 {
-	int		i, j;
+	int		i;
 	vec3_t	p1, p2, dir;
 	float	len;
 	portal_t *n1;
@@ -101,7 +100,7 @@ void MarkLeakTrail (portal_t *n2)
 	fprintf (linefile, "%f %f %f\n", p1[0], p1[1], p1[2]);
 	
 	VectorSubtract (p2, p1, dir);
-	len = VectorLength (dir);
+	len = (float)VectorLength (dir);
 	VectorNormalize (dir);
 
 	while (len > 2)
@@ -288,7 +287,6 @@ FillOutside
 node_t *FillOutside (node_t *node, qboolean leakfile)
 {
 	int			s;
-	vec_t		*v;
 	int			i;
 	qboolean	inside;
 	qboolean	ret;

@@ -83,8 +83,8 @@ void WriteDrawLeaf (node_t *node)
 //
 // write bounding box info
 //	
-	VectorCopy (node->mins, leaf_p->mins);
-	VectorCopy (node->maxs, leaf_p->maxs);
+	VectorCopyTo (short, node->mins, leaf_p->mins);
+	VectorCopyTo (short, node->maxs, leaf_p->maxs);
 	
 	leaf_p->visofs = -1;	// no vis info yet
 	
@@ -153,7 +153,7 @@ void WriteDrawNodes_r (node_t *node)
 {
 	dnode_t	*n;
 	int		i;
-	face_t	*f, *next;
+	face_t	*f;
 
 // emit a node	
 	if (numnodes == MAX_MAP_NODES)
@@ -161,8 +161,8 @@ void WriteDrawNodes_r (node_t *node)
 	n = &dnodes[numnodes];
 	numnodes++;
 
-	VectorCopy (node->mins, n->mins);
-	VectorCopy (node->maxs, n->maxs);
+	VectorCopyTo (short, node->mins, n->mins);
+	VectorCopyTo (short, node->maxs, n->maxs);
 
 	if (node->planenum & 1)
 		Error ("WriteDrawNodes_r: odd planenum");
@@ -278,7 +278,6 @@ FinishBSPFile
 */
 void FinishBSPFile (void)
 {
-	int		i;
 
 	qprintf ("--- FinishBSPFile ---\n");
 

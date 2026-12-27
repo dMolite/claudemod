@@ -79,7 +79,7 @@ void W_OpenWad (char *filename)
 // Fill in lumpinfo
 //
 	
-	for (i=0 ; i<numlumps ; i++,lump_p++)
+	for (i=0 ; i<(unsigned)numlumps ; i++,lump_p++)
 	{
 		lump_p->filepos = LittleLong(lump_p->filepos);
 		lump_p->size = LittleLong(lump_p->size);
@@ -209,7 +209,7 @@ void	*W_LoadLumpNum (int lump)
 {
 	void	*buf;
 	
-	if ((unsigned)lump >= numlumps)
+	if ((unsigned)lump >= (unsigned)numlumps)
 		Error ("W_CacheLumpNum: %i >= numlumps",lump);
 		
 	buf = malloc (W_LumpLength (lump));
@@ -290,7 +290,7 @@ void	AddLump (char *name, void *buffer, int length, int type, int compress)
 	memset (info,0,sizeof(info));
 	
 	strcpy (info->name, name);
-	strupr (info->name);
+	Q_strupr (info->name);
 	
 	ofs = ftell(outwad);
 	info->filepos = wadlong(ofs);

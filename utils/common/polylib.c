@@ -130,7 +130,7 @@ vec_t	WindingArea (winding_t *w)
 		VectorSubtract (w->p[i-1], w->p[0], d1);
 		VectorSubtract (w->p[i], w->p[0], d2);
 		CrossProduct (d1, d2, cross);
-		total += 0.5 * VectorLength ( cross );
+		total = (vec_t)(total + 0.5 * VectorLength ( cross ));
 	}
 	return total;
 }
@@ -164,14 +164,13 @@ WindingCenter
 void	WindingCenter (winding_t *w, vec3_t center)
 {
 	int		i;
-	vec3_t	d1, d2, cross;
 	float	scale;
 
 	VectorCopy (vec3_origin, center);
 	for (i=0 ; i<w->numpoints ; i++)
 		VectorAdd (w->p[i], center, center);
 
-	scale = 1.0/w->numpoints;
+	scale = (float)(1.0/w->numpoints);
 	VectorScale (center, scale, center);
 }
 
@@ -193,7 +192,7 @@ winding_t *BaseWindingForPlane (vec3_t normal, float dist)
 	x = -1;
 	for (i=0 ; i<3; i++)
 	{
-		v = fabs(normal[i]);
+		v = (vec_t)fabs(normal[i]);
 		if (v > max)
 		{
 			x = i;
@@ -652,7 +651,7 @@ void CheckWinding (winding_t *w)
 		CrossProduct (facenormal, dir, edgenormal);
 		VectorNormalize (edgenormal);
 		edgedist = DotProduct (p1, edgenormal);
-		edgedist += ON_EPSILON;
+		edgedist = (vec_t)(edgedist + ON_EPSILON);
 		
 	// all other points must be on front side
 		for (j=0 ; j<w->numpoints ; j++)

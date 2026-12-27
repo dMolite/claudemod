@@ -9,6 +9,7 @@
 ****/
 
 #include "vis.h"
+#include "threads.h"
 
 int		c_fullskip;
 int		c_chains;
@@ -79,7 +80,6 @@ winding_t	*ChopWinding (winding_t *in, pstack_t *stack, plane_t *split)
 	vec_t	*p1, *p2;
 	vec3_t	mid;
 	winding_t	*neww;
-	int		maxpts;
 
 	counts[0] = counts[1] = counts[2] = 0;
 
@@ -289,7 +289,7 @@ winding_t	*ClipToSeperators (winding_t *source, winding_t *pass, winding_t *targ
 			if (length < ON_EPSILON)
 				continue;
 
-			length = 1/sqrt(length);
+			length = (vec_t)(1/sqrt(length));
 			
 			plane.normal[0] *= length;
 			plane.normal[1] *= length;
@@ -406,7 +406,6 @@ void RecursiveLeafFlow (int leafnum, threaddata_t *thread, pstack_t *prevstack)
 	leaf_t 		*leaf;
 	int			i, j;
 	long		*test, *might, *vis, more;
-	int			pnum;
 
 	c_chains++;
 

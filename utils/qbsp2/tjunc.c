@@ -70,8 +70,8 @@ static	void InitHash (vec3_t mins, vec3_t maxs)
 	
 	scale = sqrt(volume / NUM_HASH);
 
-	newsize[0] = size[0] / scale;
-	newsize[1] = size[1] / scale;
+	newsize[0] = (int)(size[0] / scale);
+	newsize[1] = (int)(size[1] / scale);
 
 	hash_scale[0] = newsize[0] / size[0];
 	hash_scale[1] = newsize[1] / size[1];
@@ -82,8 +82,8 @@ static	unsigned HashVec (vec3_t vec)
 {
 	unsigned	h;
 
-	h =	hash_scale[0] * (vec[0] - hash_min[0]) * hash_scale[2]
-		+ hash_scale[1] * (vec[1] - hash_min[1]);
+	h =	(unsigned)(hash_scale[0] * (vec[0] - hash_min[0]) * hash_scale[2]
+		+ hash_scale[1] * (vec[1] - hash_min[1]));
 	if ( h >= NUM_HASH)
 		return NUM_HASH - 1;
 	return h;

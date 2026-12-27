@@ -50,6 +50,12 @@ int VectorCompare (vec3_t v1, vec3_t v2);
 #define VectorCopy(a,b) {(b)[0]=(a)[0];(b)[1]=(a)[1];(b)[2]=(a)[2];}
 #define VectorScale(a,b,c) {(c)[0]=(b)*(a)[0];(c)[1]=(b)*(a)[1];(c)[2]=(b)*(a)[2];}
 
+// same as above, but with an explicit conversion to the element type of the destination
+#define VectorSubtractTo(type,a,b,c) {(c)[0]=(type)((a)[0]-(b)[0]);(c)[1]=(type)((a)[1]-(b)[1]);(c)[2]=(type)((a)[2]-(b)[2]);}
+#define VectorAddTo(type,a,b,c) {(c)[0]=(type)((a)[0]+(b)[0]);(c)[1]=(type)((a)[1]+(b)[1]);(c)[2]=(type)((a)[2]+(b)[2]);}
+#define VectorCopyTo(type,a,b) {(b)[0]=(type)(a)[0];(b)[1]=(type)(a)[1];(b)[2]=(type)(a)[2];}
+#define VectorScaleTo(type,a,b,c) {(c)[0]=(type)((b)*(a)[0]);(c)[1]=(type)((b)*(a)[1]);(c)[2]=(type)((b)*(a)[2]);}
+
 vec_t Q_rint (vec_t in);
 vec_t _DotProduct (vec3_t v1, vec3_t v2);
 void _VectorSubtract (vec3_t va, vec3_t vb, vec3_t out);

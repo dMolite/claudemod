@@ -1286,7 +1286,7 @@ GetPhongNormal( int facenum, vec3_t spot, vec3_t phongnormal )
 			edgeshare_t	*es1 = &edgeshare[abs(e1)];
 			edgeshare_t	*es2 = &edgeshare[abs(e2)];
 			dface_t	*f2;
-			float		a, a1, a2, d1, d2, aa, bb, ab;
+			float		a1, a2, aa, bb, ab;
 
 			if ( es->coplanar && es1->coplanar && es2->coplanar 
 			|| VectorCompare(es->interface_normal, vec3_origin)
@@ -1336,7 +1336,7 @@ GetPhongNormal( int facenum, vec3_t spot, vec3_t phongnormal )
 				VectorNormalize(n2);
 
 				// Interpolate between the center and edge normals based on sample position
-				VectorScale( facenormal, 1.0 - a1 - a2, phongnormal );
+				VectorScaleTo(vec_t, facenormal, 1.0 - a1 - a2, phongnormal );
 				VectorScale( n1, a1, temp );
 				VectorAdd( phongnormal, temp, phongnormal );
 				VectorScale( n2, a2, temp );
@@ -1468,7 +1468,7 @@ void BuildFacelights (int facenum)
 						VectorCopy( l.surfpt[i], pos );
 						VectorAdd( pos, l.surfpt[i], pos );
 						VectorAdd( pos, l.surfpt[subsample], pos );
-						VectorScale( pos, 1.0/3.0, pos );
+						VectorScaleTo(vec_t, pos, 1.0/3.0, pos );
 
 						GetPhongNormal( facenum, pos, pointnormal );
 						GatherSampleLight( pos, pvs, pointnormal, subsampled, f->styles );
@@ -1482,7 +1482,7 @@ void BuildFacelights (int facenum)
 				}
 			}
 			for( j=0; j < MAXLIGHTMAPS && (f->styles[j] != 255); j++ )
-				VectorScale( sampled[j], 1.0/subsamples, sampled[j] );
+				VectorScaleTo(vec_t, sampled[j], 1.0/subsamples, sampled[j] );
 		}
 		else
 		{
@@ -1574,7 +1574,6 @@ PrecompLightmapOffsets()
 {
 int			facenum;
 dface_t		*f;
-patch_t		*patch;
 facelight_t	*fl;
 int			lightstyles;
 
@@ -1681,7 +1680,7 @@ void FinalLightFace (int facenum)
 			// Should be a VectorCopy, but we scale by 2 to compensate for an earlier lighting flaw
 			// Specifically, the directlight contribution was included in the bounced light AND the directlight
 			// Since many of the levels were built with this assumption, this "fudge factor" compensates for it.
-			VectorScale( samp->light, 2.0, lb ); 
+			VectorScaleTo(vec_t, samp->light, 2.0, lb ); 
 
 			if (numbounce > 0 && k == 0 )
 			{

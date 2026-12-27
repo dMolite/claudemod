@@ -1,0 +1,24 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.VC.opendb
+ipch/
+
+# Build-Ausgabe (lib/ und utils/*/lib enthalten mitgelieferte Libs und bleiben versioniert)
+/projects/vs2010/Debug/
+/projects/vs2010/Release/
+/projects/vs2019/Debug/
+/projects/vs2019/Release/
+*.obj
+*.pdb
+*.ilk
+*.tlog
+
+# Windows
+*.lnk
+Thumbs.db
+desktop.ini

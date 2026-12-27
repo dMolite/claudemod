@@ -147,8 +147,7 @@ void ReadLightFile (char *filename)
 	FILE	*f;
 	char	scan[128];
 	short	argCnt;
-	vec_t	intensity;
-	int		i = 1.0, j, file_texlights = 0;
+	int		i = 1, j, file_texlights = 0;
 
 	f = fopen (filename, "r");
 	if (!f)
@@ -173,9 +172,9 @@ void ReadLightFile (char *filename)
 		else if ( argCnt == 5 )
 		{
 			// With 1+4 args, the R,G,B values are "scaled" by the fourth numeric value i;
-			r *= i / 255.0;
-			g *= i / 255.0;
-			b *= i / 255.0;
+			r = (vec_t)(r * (i / 255.0));
+			g = (vec_t)(g * (i / 255.0));
+			b = (vec_t)(b * (i / 255.0));
 		}
 		else if( argCnt != 4 )
 		{
@@ -294,9 +293,7 @@ void BaseLightForFace( dface_t *f, vec3_t light, vec3_t reflectivity )
 	miptex_t	*mt;
 	int			ofs;
 
-	long		sum[3];
 	long		samples = 0;
-	int			x, y, i;
 
 	//
 	// check for light emited by texture
@@ -380,7 +377,7 @@ void MakePatchForFace (int fn, winding_t *w)
 				patch->scale[i] = 0.0;
 				for( j=0; j<3; j++ )
 					patch->scale[i] += tx->vecs[i][j] * tx->vecs[i][j];
-				patch->scale[i] = sqrt( patch->scale[i] );
+				patch->scale[i] = (float)sqrt( patch->scale[i] );
 				}
 			}
 		else
@@ -413,7 +410,7 @@ void MakePatchForFace (int fn, winding_t *w)
 				VectorAdd( dvertexes[dedges[-edge].v[0]].point, centroid, centroid );
 			}
 		}
-		VectorScale( centroid, 1.0 / (f->numedges * 2), centroid );
+		VectorScaleTo(vec_t, centroid, 1.0 / (f->numedges * 2), centroid );
 		VectorCopy( centroid, face_centroids[fn] );  // Save them for generating the patch normals later.
 
 		patch->faceNumber = fn;
@@ -498,9 +495,9 @@ void MakePatches (void)
 			double	v1, v2, v3;
 			if ( sscanf (s, "%lf %lf %lf", &v1, &v2, &v3) == 3 )
 			{
-				origin[0] = v1;
-				origin[1] = v2;
-				origin[2] = v3;
+				origin[0] = (vec_t)v1;
+				origin[1] = (vec_t)v2;
+				origin[2] = (vec_t)v3;
 			}
 		}
 
@@ -542,9 +539,8 @@ void	SubdividePatch (patch_t *patch)
 	vec3_t	split;
 	vec_t	dist;
 	vec_t	widest = -1;
-	int		i, j, widest_axis = -1;
+	int		i, widest_axis = -1;
 	int		subdivide_it = 0;
-	vec_t	v;
 	patch_t	*newp;
 
 	w = patch->winding;
@@ -1086,7 +1082,7 @@ readtransfers(char *transferfile, long numpatches)
 {
 	int		handle;
 	long	readpatches = 0, readtransfers = 0, totalbytes = 0;
-	long	start, end;
+	time_t	start, end;
 	time(&start);
 	if ( (handle = _open( transferfile, _O_RDONLY | _O_BINARY )) != -1 )
 	{
@@ -1148,11 +1144,11 @@ readtransfers(char *transferfile, long numpatches)
 		}
 		_close( handle );
 		time(&end);
-		printf("%10.3fMB] (%d)\n",totalbytes/(1024.0*1024.0), end-start);
+		printf("%10.3fMB] (%d)\n",totalbytes/(1024.0*1024.0), (int)(end-start));
 	}
 
 	if (readpatches != numpatches )
-		unlink(transferfile);
+		_unlink(transferfile);
 	else
 		total_transfer = readtransfers;
 
@@ -1179,7 +1175,7 @@ void MakeAllScales (void)
 		if ( incremental )
 			writetransfers(transferfile, num_patches);
 		else
-			unlink(transferfile);
+			_unlink(transferfile);
 
 		// release visibility matrix
 		FreeVisMatrix ();
@@ -1233,7 +1229,7 @@ void RadWorld (void)
 		// spread light around
 		BounceLight ();
 
-		for( i=0; i < num_patches; i++ )
+		for( i=0; i < (int)num_patches; i++ )
 			if ( !VectorCompare( patches[i].directlight, vec3_origin ) )
 				VectorSubtract( patches[i].totallight, patches[i].directlight, patches[i].totallight );
 	}
@@ -1262,7 +1258,7 @@ int main (int argc, char **argv)
 	printf ("----- Radiosity ----\n");
 
 	verbose = true;  // Originally FALSE
-	smoothing_threshold = cos(45.0*(Q_PI/180)); // Originally zero.
+	smoothing_threshold = (float)(cos(45.0*(Q_PI/180))); // Originally zero.
 
 	for (i=1 ; i<argc ; i++)
 	{
@@ -1558,7 +1554,7 @@ int main (int argc, char **argv)
 	}
 	else
 	{
-		unlink(incrementfile);
+		_unlink(incrementfile);
 	}
 
 	end = I_FloatTime ();

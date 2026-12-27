@@ -573,7 +573,7 @@ void SimplifyModel (void)
 	{
 		for (j = 0; j < numbones; j++)
 		{
-			if (stricmp( bonecontroller[i].name, bonetable[j].name) == 0)
+			if (_stricmp( bonecontroller[i].name, bonetable[j].name) == 0)
 				break;
 		}
 		if (j >= numbones)
@@ -588,7 +588,7 @@ void SimplifyModel (void)
 	{
 		for (j = 0; j < numbones; j++)
 		{
-			if (stricmp( attachment[i].bonename, bonetable[j].name) == 0)
+			if (_stricmp( attachment[i].bonename, bonetable[j].name) == 0)
 				break;
 		}
 		if (j >= numbones)
@@ -620,7 +620,7 @@ void SimplifyModel (void)
 	{
 		for (k = 0; k < numbones; k++)
 		{
-			if (strcmpi( bonetable[k].name, hitgroup[j].name) == 0)
+			if (_stricmp( bonetable[k].name, hitgroup[j].name) == 0)
 			{
 				bonetable[k].group = hitgroup[j].group;
 				break;
@@ -712,7 +712,7 @@ void SimplifyModel (void)
 		{
 			for (k = 0; k < numbones; k++)
 			{
-				if (strcmpi( bonetable[k].name, hitbox[j].name) == 0)
+				if (_stricmp( bonetable[k].name, hitbox[j].name) == 0)
 				{
 					hitbox[j].bone = k;
 					break;
@@ -1088,21 +1088,21 @@ void SimplifyModel (void)
 
 int lookupControl( char *string )
 {
-	if (stricmp(string,"X")==0) return STUDIO_X;
-	if (stricmp(string,"Y")==0) return STUDIO_Y;
-	if (stricmp(string,"Z")==0) return STUDIO_Z;
-	if (stricmp(string,"XR")==0) return STUDIO_XR;
-	if (stricmp(string,"YR")==0) return STUDIO_YR;
-	if (stricmp(string,"ZR")==0) return STUDIO_ZR;
-	if (stricmp(string,"LX")==0) return STUDIO_LX;
-	if (stricmp(string,"LY")==0) return STUDIO_LY;
-	if (stricmp(string,"LZ")==0) return STUDIO_LZ;
-	if (stricmp(string,"AX")==0) return STUDIO_AX;
-	if (stricmp(string,"AY")==0) return STUDIO_AY;
-	if (stricmp(string,"AZ")==0) return STUDIO_AZ;
-	if (stricmp(string,"AXR")==0) return STUDIO_AXR;
-	if (stricmp(string,"AYR")==0) return STUDIO_AYR;
-	if (stricmp(string,"AZR")==0) return STUDIO_AZR;
+	if (_stricmp(string,"X")==0) return STUDIO_X;
+	if (_stricmp(string,"Y")==0) return STUDIO_Y;
+	if (_stricmp(string,"Z")==0) return STUDIO_Z;
+	if (_stricmp(string,"XR")==0) return STUDIO_XR;
+	if (_stricmp(string,"YR")==0) return STUDIO_YR;
+	if (_stricmp(string,"ZR")==0) return STUDIO_ZR;
+	if (_stricmp(string,"LX")==0) return STUDIO_LX;
+	if (_stricmp(string,"LY")==0) return STUDIO_LY;
+	if (_stricmp(string,"LZ")==0) return STUDIO_LZ;
+	if (_stricmp(string,"AX")==0) return STUDIO_AX;
+	if (_stricmp(string,"AY")==0) return STUDIO_AY;
+	if (_stricmp(string,"AZ")==0) return STUDIO_AZ;
+	if (_stricmp(string,"AXR")==0) return STUDIO_AXR;
+	if (_stricmp(string,"AYR")==0) return STUDIO_AYR;
+	if (_stricmp(string,"AZR")==0) return STUDIO_AZR;
 	return -1;
 }
 
@@ -1117,7 +1117,7 @@ char *stristr( const char *string, const char *string2 )
 	while (string) {
 		for (; *string && tolower( *string ) != c; string++);
 		if (*string) {
-			if (strnicmp( string, string2, len ) == 0) {
+			if (_strnicmp( string, string2, len ) == 0) {
 				break;
 			}
 			string++;
@@ -1140,7 +1140,7 @@ int lookup_texture( char *texturename )
 	int i;
 
 	for (i = 0; i < numtextures; i++) {
-		if (stricmp( texture[i].name, texturename ) == 0) {
+		if (_stricmp( texture[i].name, texturename ) == 0) {
 			return i;
 		}
 	}
@@ -1604,7 +1604,7 @@ void Grab_Skin ( s_texture_t *ptexture )
 		sprintf (file1, "%s/%s", cddir, ptexture->name);
 	}
 	
-	if (stricmp( ".bmp", &file1[strlen(file1)-4]) == 0) {
+	if (_stricmp( ".bmp", &file1[strlen(file1)-4]) == 0) {
 		Grab_BMP( file1, ptexture );
 	}
 	else {
@@ -1808,7 +1808,7 @@ void Grab_Triangles( s_model_t *pmodel )
 					strcpy( texturename, defaulttexture[i] );
 					break;
 				}
-				if (stricmp( texturename, sourcetexture[i]) == 0) 
+				if (_stricmp( texturename, sourcetexture[i]) == 0) 
 				{
 					strcpy( texturename, defaulttexture[i] );
 					break;
@@ -2192,11 +2192,11 @@ void Option_Studio( )
 	while (TokenAvailable())
 	{
 		GetToken(false);
-		if (stricmp( "reverse", token ) == 0)
+		if (_stricmp( "reverse", token ) == 0)
 		{
 			flip_triangles = 0;
 		}
-		else if (stricmp( "scale", token ) == 0)
+		else if (_stricmp( "scale", token ) == 0)
 		{
 			GetToken(false);
 			scale_up = atof( token );
@@ -2248,9 +2248,9 @@ void Cmd_Bodygroup( )
 			is_started = 1;
 		else if (token[0] == '}')
 			break;
-		else if (stricmp("studio", token ) == 0)
+		else if (_stricmp("studio", token ) == 0)
 			Option_Studio( );
-		else if (stricmp("blank", token ) == 0)
+		else if (_stricmp("blank", token ) == 0)
 			Option_Blank( );
 	} while (1);
 
@@ -2627,11 +2627,11 @@ int lookupActivity( char *szActivity )
 
 	for (i = 0; activity_map[i].name; i++)
 	{
-		if (stricmp( szActivity, activity_map[i].name ) == 0)
+		if (_stricmp( szActivity, activity_map[i].name ) == 0)
 			return activity_map[i].type;
 	}
 	// match ACT_#
-	if (strnicmp( szActivity, "ACT_", 4 ) == 0)
+	if (_strnicmp( szActivity, "ACT_", 4 ) == 0)
 	{
 		return atoi( &szActivity[4] );
 	}
@@ -2691,54 +2691,54 @@ int Cmd_Sequence( )
 			}
 			return 1;
 		}
-		if (stricmp("{", token ) == 0)
+		if (_stricmp("{", token ) == 0)
 		{
 			depth++;
 		}
-		else if (stricmp("}", token ) == 0)
+		else if (_stricmp("}", token ) == 0)
 		{
 			depth--;
 		}
-		else if (stricmp("deform", token ) == 0)
+		else if (_stricmp("deform", token ) == 0)
 		{
 			Option_Deform( &sequence[numseq] );
 		}
-		else if (stricmp("event", token ) == 0)
+		else if (_stricmp("event", token ) == 0)
 		{
 			depth -= Option_Event( &sequence[numseq] );
 		}
-		else if (stricmp("pivot", token ) == 0)
+		else if (_stricmp("pivot", token ) == 0)
 		{
 			Option_AddPivot( &sequence[numseq] );
 		}
-		else if (stricmp("fps", token ) == 0)
+		else if (_stricmp("fps", token ) == 0)
 		{
 			Option_Fps( &sequence[numseq] );
 		}
-		else if (stricmp("origin", token ) == 0)
+		else if (_stricmp("origin", token ) == 0)
 		{
 			Option_Origin( );
 		}
-		else if (stricmp("rotate", token ) == 0)
+		else if (_stricmp("rotate", token ) == 0)
 		{
 			Option_Rotate( );
 		}
-		else if (stricmp("scale", token ) == 0)
+		else if (_stricmp("scale", token ) == 0)
 		{
 			Option_ScaleUp( );
 		}
-		else if (strnicmp("loop", token, 4 ) == 0)
+		else if (_strnicmp("loop", token, 4 ) == 0)
 		{
 			sequence[numseq].flags |= STUDIO_LOOPING;
 		}
-		else if (strnicmp("frame", token, 5 ) == 0)
+		else if (_strnicmp("frame", token, 5 ) == 0)
 		{
 			GetToken( false );
 			start = atoi( token );
 			GetToken( false );
 			end = atoi( token );
 		}
-		else if (strnicmp("blend", token, 5 ) == 0)
+		else if (_strnicmp("blend", token, 5 ) == 0)
 		{
 			GetToken( false );
 			sequence[numseq].blendtype[0] = lookupControl( token );
@@ -2747,19 +2747,19 @@ int Cmd_Sequence( )
 			GetToken( false );
 			sequence[numseq].blendend[0] = atof( token );
 		}
-		else if (strnicmp("node", token, 4 ) == 0)
+		else if (_strnicmp("node", token, 4 ) == 0)
 		{
 			GetToken( false );
 			sequence[numseq].entrynode = sequence[numseq].exitnode = atoi( token );
 		}
-		else if (strnicmp("transition", token, 4 ) == 0)
+		else if (_strnicmp("transition", token, 4 ) == 0)
 		{
 			GetToken( false );
 			sequence[numseq].entrynode = atoi( token );
 			GetToken( false );
 			sequence[numseq].exitnode = atoi( token );
 		}
-		else if (strnicmp("rtransition", token, 4 ) == 0)
+		else if (_strnicmp("rtransition", token, 4 ) == 0)
 		{
 			GetToken( false );
 			sequence[numseq].entrynode = atoi( token );
@@ -2771,7 +2771,7 @@ int Cmd_Sequence( )
 		{
 			sequence[numseq].motiontype |= lookupControl( token );
 		}
-		else if (stricmp("animation", token ) == 0)
+		else if (_stricmp("animation", token ) == 0)
 		{
 			GetToken(false);
 			strcpyn( smdfilename[numblends++], token );
@@ -2854,7 +2854,7 @@ int Cmd_Controller (void)
 {
 	if (GetToken (false))
 	{
-		if (!strcmpi("mouth",token))
+		if (!_stricmp("mouth",token))
 		{
 			bonecontroller[numbonecontrollers].index = 4;
 		}

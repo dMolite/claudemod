@@ -290,7 +290,7 @@ getfiledata(char *filename, char *buffer, int buffersize)
 {
 	long			size = 0;
 	int				handle;
-	long			start,end;
+	time_t			start,end;
 	time(&start);
 
 	if ( (handle = _open( filename, _O_RDONLY | _O_BINARY )) != -1 )
@@ -304,13 +304,13 @@ getfiledata(char *filename, char *buffer, int buffersize)
 		}
 		_close( handle );
 		time(&end);
-		printf("%10.3fMB] (%d)\n",size/(1024.0*1024.0), end-start);
+		printf("%10.3fMB] (%d)\n",size/(1024.0*1024.0), (int)(end-start));
 	}
 
 	if (buffersize != size)
 	{
 		printf( "Invalid file [%s] found.  File will be rebuilt!\n", filename );
-		unlink(filename);
+		_unlink(filename);
 	}
 
 	return size;
@@ -502,7 +502,7 @@ void BuildVisMatrix (void)
 		RunThreadsOn (numleafs-1, true, BuildVisLeafs);
 	}
 	// Get rid of any old _bogus_ r1 files; we never read them!
-	unlink(vismatfile);
+	_unlink(vismatfile);
 }
 
 void FreeVisMatrix (void)

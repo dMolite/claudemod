@@ -88,9 +88,7 @@ bface_t *ClipFace (brush_t *b, bface_t *f, bface_t **outside,
 {
 	bface_t		*front;
 	winding_t	*fw, *bw;
-	vec_t		d;
 	plane_t		*split;
-	int			i, count[3];
 
 	// handle exact plane matches special
 
@@ -171,7 +169,7 @@ WriteFace
 */
 void WriteFace (int hull, bface_t *f)
 {
-	int		i, j;
+	int		i;
 	winding_t	*w;
 	static	int	level = 128;
 	vec_t		light;
@@ -232,7 +230,6 @@ void SaveOutside (brush_t *b, int hull, bface_t *outside, int mirrorcontents)
 {
 	bface_t	*f , *next, *f2;
 	int		i;
-	int		planenum;
 	vec3_t	temp;
 
 	for (f=outside ; f ; f=next)
@@ -517,8 +514,8 @@ void EmitPlanes (void)
 	dp = dplanes;
 	for (i=0 ; i<nummapplanes ; i++, mp++, dp++)
 	{
-		VectorCopy ( mp->normal, dp->normal);
-		dp->dist = mp->dist;
+		VectorCopyTo (float, mp->normal, dp->normal);
+		dp->dist = (float)mp->dist;
 		dp->type = mp->type;
 	}
 }
@@ -633,7 +630,6 @@ void ProcessModels (void)
 	int		placed;
 	int		first, contents;
 	brush_t	temp;
-	vec3_t	origin;
 
 	for (i=0 ; i<num_entities ; i++)
 	{
@@ -724,9 +720,7 @@ extern char qproject[];
 
 int main (int argc, char **argv)
 {
-	int		i, j;
-	int		hull;
-	entity_t	*ent;
+	int		i;
 	char	source[1024];
 	char	name[1024];
 	double		start, end;
@@ -772,7 +766,7 @@ int main (int argc, char **argv)
 		}
 		else if (!strcmp(argv[i], "-wadinclude"))
 		{
-			pszWadInclude[nWadInclude++] = strdup( argv[i + 1] );
+			pszWadInclude[nWadInclude++] = _strdup( argv[i + 1] );
 			i++;
 		}
 		else if( !strcmp( argv[ i ], "-proj" ) )
@@ -816,7 +810,6 @@ int main (int argc, char **argv)
 	if (onlyents  && !glview)
 	{
 		char out[1024];
-		int	old_entities;
 		sprintf (out, "%s.bsp", source);
 		LoadBSPFile (out);
 

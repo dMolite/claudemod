@@ -105,6 +105,13 @@ int			nWadInclude;
 char		*pszWadInclude[];
 
 void 	LoadMapFile (char *filename);
+void	TextureAxisFromPlane (plane_t *pln, vec3_t xv, vec3_t yv);
+
+//=============================================================================
+
+// hullfile.c
+
+void	CheckHullFile (qboolean hullfile, char *filename);
 
 //=============================================================================
 
@@ -112,6 +119,7 @@ void 	LoadMapFile (char *filename);
 
 extern int nummiptex;
 void WriteMiptex (void);
+int FindMiptex (char *name);
 int TexinfoForBrushTexture (plane_t *plane, brush_texture_t *bt, vec3_t origin);
 
 //=============================================================================
@@ -124,6 +132,7 @@ brush_t *Brush_LoadEntity (entity_t *ent, int hullnum);
 int	PlaneTypeForNormal (vec3_t normal);
 
 void CreateBrush (int brushnum);
+int BrushContents (brush_t *b);
 
 //=============================================================================
 
