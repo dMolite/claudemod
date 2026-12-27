@@ -41,10 +41,14 @@
 #include	"soundent.h"
 #include	"effects.h"
 #include	"customentity.h"
+#include	"nodes.h"
+#include	"game.h"
 
 int g_fGruntQuestion;				// true if an idle grunt asked a question. Cleared when someone answers.
 
 extern DLL_GLOBAL int		g_iSkillLevel;
+extern DLL_GLOBAL	short	g_sModelIndexLaser;
+extern CGraph WorldGraph;
 
 //=========================================================
 // monster-specific DEFINE's
@@ -103,6 +107,8 @@ enum
 	SCHED_GRUNT_WAIT_FACE_ENEMY,
 	SCHED_GRUNT_TAKECOVER_FAILED,// special schedule type that forces analysis of conditions and picks the best possible schedule to recover from this type of failure.
 	SCHED_GRUNT_ELOF_FAIL,
+	SCHED_GRUNT_HIDE,// smart: wait and reload behind cover
+	SCHED_GRUNT_PEEK,// smart: leave the cover and attack again
 };
 
 //=========================================================
@@ -113,12 +119,47 @@ enum
 	TASK_GRUNT_FACE_TOSS_DIR = LAST_COMMON_TASK + 1,
 	TASK_GRUNT_SPEAK_SENTENCE,
 	TASK_GRUNT_CHECK_FIRE,
+	TASK_GRUNT_FIND_COVER,
+	TASK_GRUNT_RELOAD_IF_LOW,
+	TASK_GRUNT_HIDE_WAIT,
+	TASK_GRUNT_GET_PATH_TO_ATTACK_SPOT,
 };
 
 //=========================================================
 // monster-specific conditions
 //=========================================================
 #define bits_COND_GRUNT_NOFIRE	( bits_COND_SPECIAL1 )
+#define bits_COND_GRUNT_TAKE_COVER	( bits_COND_SPECIAL2 )	// smart: under fire or badly hurt
+
+#define bits_MEMORY_GRUNT_ATTACK_SPOT	( bits_MEMORY_CUSTOM1 )	// m_vecAttackSpot is valid
+#define bits_MEMORY_GRUNT_PEEK			( bits_MEMORY_CUSTOM2 )	// was in cover, wants to go back to the attack spot
+
+//=========================================================
+// Smart soldiers (mod_smartgrunts), only against players
+//=========================================================
+#define GRUNT_COVER_INTERVAL		5.0		// seconds between two runs to cover
+#define GRUNT_COVER_DAMAGE			10		// this much damage in a short time counts as being under fire
+#define GRUNT_COVER_DAMAGE_TIME		1.5
+#define GRUNT_LOW_HEALTH			0.4		// part of the full health
+#define GRUNT_SEARCH_INTERVAL		0.1		// only one soldier searches at a time
+#define GRUNT_COVER_MAX_SPOTS		48
+#define GRUNT_COVER_MAX_ROUTES		8
+#define GRUNT_COVER_MIN_THREAT_DIST	160
+#define GRUNT_THREAT_EYES			3		// middle, left and right, because players step aside and lean
+
+enum
+{
+	GRUNT_SPOT_VISIBLE = 0,
+	GRUNT_SPOT_PARTIAL,		// hidden, but one step to the side is enough to see it
+	GRUNT_SPOT_HIDDEN,
+};
+
+struct gruntspot_t
+{
+	Vector	vecOrigin;
+	float	flScore;		// lower is better
+	int		iNode;			// NO_NODE = a spot next to the soldier
+};
 
 class CHGrunt : public CSquadMonster
 {
@@ -161,6 +202,21 @@ public:
 	BOOL FOkToSpeak( void );
 	void JustSpoke( void );
 
+	// smart soldiers
+	BOOL SmartCombat( void );
+	BOOL IsBadlyHurt( void ) { return pev->health <= m_iMaxHealth * GRUNT_LOW_HEALTH; }
+	BOOL IsUnderFire( void ) { return m_flRecentDamage >= GRUNT_COVER_DAMAGE && gpGlobals->time - m_flLastHitTime < GRUNT_COVER_DAMAGE_TIME; }
+	BOOL ShouldSeekCover( void );
+	Schedule_t *GetSmartSchedule( void );
+	Schedule_t *GetSmartCoverSchedule( void );
+	void RunFindCover( void );
+	BOOL FindSmartCover( void );
+	int GetThreatEyes( Vector *pEyes );
+	int SpotQuality( const Vector &vecSpot, const Vector *pEyes );
+	BOOL IsSpotTaken( const Vector &vecSpot );
+	void DebugMessage( const char *pszText );
+	void DebugShowState( void );
+
 	CUSTOM_SCHEDULES;
 	static TYPEDESCRIPTION m_SaveData[];
 
@@ -184,6 +240,13 @@ public:
 
 	int		m_iSentence;
 
+	Vector	m_vecAttackSpot;		// last place with a line of sight to the enemy
+	float	m_flNextCoverTime;		// no new run to cover before
+	float	m_flNextGrenadeDrop;
+	float	m_flNextCoverSearch;	// after a failed search
+	float	m_flLastHitTime;
+	float	m_flRecentDamage;
+
 	static const char *pGruntSentences[];
 };
 
@@ -203,6 +266,10 @@ TYPEDESCRIPTION	CHGrunt::m_SaveData[] =
 //  DEFINE_FIELD( CShotgun, m_iBrassShell, FIELD_INTEGER ),
 //  DEFINE_FIELD( CShotgun, m_iShotgunShell, FIELD_INTEGER ),
 	DEFINE_FIELD( CHGrunt, m_iSentence, FIELD_INTEGER ),
+	DEFINE_FIELD( CHGrunt, m_vecAttackSpot, FIELD_POSITION_VECTOR ),
+	DEFINE_FIELD( CHGrunt, m_flNextCoverTime, FIELD_TIME ),
+	DEFINE_FIELD( CHGrunt, m_flNextGrenadeDrop, FIELD_TIME ),
+//	m_flNextCoverSearch, m_flLastHitTime, m_flRecentDamage: don't save, go to zero
 };
 
 IMPLEMENT_SAVERESTORE( CHGrunt, CSquadMonster );
@@ -364,6 +431,23 @@ void CHGrunt :: JustSpoke( void )
 //=========================================================
 void CHGrunt :: PrescheduleThink ( void )
 {
+	if ( mod_gruntdebug.value )
+		DebugShowState();
+
+	if ( m_MonsterState == MONSTERSTATE_COMBAT && pev->movetype != MOVETYPE_FLY && SmartCombat() )
+	{
+		if ( !HasConditions( bits_COND_ENEMY_OCCLUDED | bits_COND_ENEMY_TOOFAR ) )
+		{
+			// While he runs to cover, this ends up right at the corner. That is where he attacks from later.
+			m_vecAttackSpot = pev->origin;
+			Remember( bits_MEMORY_GRUNT_ATTACK_SPOT );
+			Forget( bits_MEMORY_GRUNT_PEEK );
+		}
+
+		if ( ShouldSeekCover() )
+			SetConditions( bits_COND_GRUNT_TAKE_COVER );
+	}
+
 	if ( InSquad() && m_hEnemy != NULL )
 	{
 		if ( HasConditions ( bits_COND_SEE_ENEMY ) )
@@ -632,6 +716,11 @@ void CHGrunt :: TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecD
 int CHGrunt :: TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType )
 {
 	Forget( bits_MEMORY_INCOVER );
+
+	if ( gpGlobals->time - m_flLastHitTime > GRUNT_COVER_DAMAGE_TIME )
+		m_flRecentDamage = 0;
+	m_flRecentDamage += flDamage;
+	m_flLastHitTime = gpGlobals->time;
 
 	return CSquadMonster :: TakeDamage ( pevInflictor, pevAttacker, flDamage, bitsDamageType );
 }
@@ -1114,6 +1203,31 @@ void CHGrunt :: StartTask ( Task_t *pTask )
 	case TASK_GRUNT_FACE_TOSS_DIR:
 		break;
 
+	case TASK_GRUNT_FIND_COVER:
+		RunFindCover();
+		break;
+
+	case TASK_GRUNT_RELOAD_IF_LOW:
+		if ( m_cAmmoLoaded < m_cClipSize / 2 )
+			m_IdealActivity = ACT_RELOAD;
+		else
+			TaskComplete();
+		break;
+
+	case TASK_GRUNT_HIDE_WAIT:
+		// random, so that a squad does not come out all at once
+		if ( HasMemory( bits_MEMORY_GRUNT_ATTACK_SPOT ) )
+			Remember( bits_MEMORY_GRUNT_PEEK );
+		m_flWaitFinished = gpGlobals->time + ( IsBadlyHurt() ? RANDOM_FLOAT( 2.5, 4.0 ) : RANDOM_FLOAT( 1.0, 2.0 ) );
+		break;
+
+	case TASK_GRUNT_GET_PATH_TO_ATTACK_SPOT:
+		if ( HasMemory( bits_MEMORY_GRUNT_ATTACK_SPOT ) && MoveToLocation( ACT_RUN, 0, m_vecAttackSpot ) )
+			TaskComplete();
+		else
+			TaskFail();
+		break;
+
 	case TASK_FACE_IDEAL:
 	case TASK_FACE_ENEMY:
 		CSquadMonster :: StartTask( pTask );
@@ -1146,6 +1260,31 @@ void CHGrunt :: RunTask ( Task_t *pTask )
 			{
 				m_iTaskStatus = TASKSTATUS_COMPLETE;
 			}
+			break;
+		}
+	case TASK_GRUNT_FIND_COVER:
+		RunFindCover();
+		break;
+	case TASK_GRUNT_RELOAD_IF_LOW:
+		{
+			MakeIdealYaw( m_vecEnemyLKP );
+			ChangeYaw( pev->yaw_speed );
+
+			if ( m_fSequenceFinished )
+			{
+				m_Activity = ACT_RESET;
+				m_IdealActivity = ACT_IDLE;
+				TaskComplete();
+			}
+			break;
+		}
+	case TASK_GRUNT_HIDE_WAIT:
+		{
+			MakeIdealYaw( m_vecEnemyLKP );
+			ChangeYaw( pev->yaw_speed );
+
+			if ( gpGlobals->time >= m_flWaitFinished )
+				TaskComplete();
 			break;
 		}
 	default:
@@ -1833,6 +1972,174 @@ Schedule_t	slGruntRepelLand[] =
 };
 
 
+//=========================================================
+// Smart soldiers. Same tasks as the original schedules, but
+// they also stop for bits_COND_GRUNT_TAKE_COVER.
+//=========================================================
+Schedule_t	slGruntSmartAttackA[] =
+{
+	{
+		tlGruntRangeAttack1A,
+		ARRAYSIZE ( tlGruntRangeAttack1A ),
+		bits_COND_NEW_ENEMY			|
+		bits_COND_ENEMY_DEAD		|
+		bits_COND_HEAVY_DAMAGE		|
+		bits_COND_ENEMY_OCCLUDED	|
+		bits_COND_HEAR_SOUND		|
+		bits_COND_GRUNT_NOFIRE		|
+		bits_COND_GRUNT_TAKE_COVER	|
+		bits_COND_NO_AMMO_LOADED,
+
+		bits_SOUND_DANGER,
+		"Smart Attack A"
+	},
+};
+
+Schedule_t	slGruntSmartAttackB[] =
+{
+	{
+		tlGruntRangeAttack1B,
+		ARRAYSIZE ( tlGruntRangeAttack1B ),
+		bits_COND_NEW_ENEMY			|
+		bits_COND_ENEMY_DEAD		|
+		bits_COND_HEAVY_DAMAGE		|
+		bits_COND_ENEMY_OCCLUDED	|
+		bits_COND_HEAR_SOUND		|
+		bits_COND_GRUNT_NOFIRE		|
+		bits_COND_GRUNT_TAKE_COVER	|
+		bits_COND_NO_AMMO_LOADED,
+
+		bits_SOUND_DANGER,
+		"Smart Attack B"
+	},
+};
+
+Schedule_t slGruntSmartLineOfFire[] =
+{
+	{
+		tlGruntEstablishLineOfFire,
+		ARRAYSIZE ( tlGruntEstablishLineOfFire ),
+		bits_COND_NEW_ENEMY			|
+		bits_COND_ENEMY_DEAD		|
+		bits_COND_CAN_RANGE_ATTACK1	|
+		bits_COND_CAN_MELEE_ATTACK1	|
+		bits_COND_CAN_RANGE_ATTACK2	|
+		bits_COND_CAN_MELEE_ATTACK2	|
+		bits_COND_GRUNT_TAKE_COVER	|
+		bits_COND_HEAR_SOUND,
+
+		bits_SOUND_DANGER,
+		"Smart Line Of Fire"
+	},
+};
+
+// The waits are the reaction time. The search needs a fresh ENEMY_OCCLUDED condition too.
+Task_t	tlGruntSmartCover[] =
+{
+	{ TASK_STOP_MOVING,				(float)0							},
+	{ TASK_SET_FAIL_SCHEDULE,		(float)SCHED_GRUNT_TAKECOVER_FAILED	},
+	{ TASK_WAIT,					(float)0.2							},
+	{ TASK_GRUNT_FIND_COVER,		(float)0							},
+	{ TASK_GRUNT_SPEAK_SENTENCE,	(float)0							},
+	{ TASK_RUN_PATH,				(float)0							},
+	{ TASK_WAIT_FOR_MOVEMENT,		(float)0							},
+	{ TASK_REMEMBER,				(float)bits_MEMORY_INCOVER			},
+	{ TASK_SET_SCHEDULE,			(float)SCHED_GRUNT_HIDE				},
+};
+
+Schedule_t	slGruntSmartCover[] =
+{
+	{
+		tlGruntSmartCover,
+		ARRAYSIZE ( tlGruntSmartCover ),
+		0,
+		0,
+		"Smart Cover"
+	},
+};
+
+Task_t	tlGruntSmartHide[] =
+{
+	{ TASK_STOP_MOVING,				(float)0		},
+	{ TASK_SET_ACTIVITY,			(float)ACT_IDLE	},
+	{ TASK_GRUNT_RELOAD_IF_LOW,		(float)0		},
+	{ TASK_GRUNT_HIDE_WAIT,			(float)0		},
+};
+
+Schedule_t	slGruntSmartHide[] =
+{
+	{
+		tlGruntSmartHide,
+		ARRAYSIZE ( tlGruntSmartHide ),
+		bits_COND_NEW_ENEMY			|
+		bits_COND_ENEMY_DEAD		|
+		bits_COND_CAN_RANGE_ATTACK1	|
+		bits_COND_CAN_MELEE_ATTACK1	|
+		bits_COND_GRUNT_TAKE_COVER	|
+		bits_COND_HEAR_SOUND,
+
+		bits_SOUND_DANGER,
+		"Smart Hide"
+	},
+};
+
+Task_t	tlGruntSmartPeek[] =
+{
+	{ TASK_STOP_MOVING,						(float)0									},
+	{ TASK_SET_FAIL_SCHEDULE,				(float)SCHED_GRUNT_ESTABLISH_LINE_OF_FIRE	},
+	{ TASK_GRUNT_GET_PATH_TO_ATTACK_SPOT,	(float)0									},
+	{ TASK_RUN_PATH,						(float)0									},
+	{ TASK_WAIT_FOR_MOVEMENT,				(float)0									},
+	{ TASK_FACE_ENEMY,						(float)0									},
+	{ TASK_WAIT_FACE_ENEMY,					(float)0.5									},
+};
+
+Schedule_t	slGruntSmartPeek[] =
+{
+	{
+		tlGruntSmartPeek,
+		ARRAYSIZE ( tlGruntSmartPeek ),
+		bits_COND_NEW_ENEMY			|
+		bits_COND_ENEMY_DEAD		|
+		bits_COND_CAN_RANGE_ATTACK1	|
+		bits_COND_CAN_MELEE_ATTACK1	|
+		bits_COND_GRUNT_TAKE_COVER	|
+		bits_COND_HEAR_SOUND,
+
+		bits_SOUND_DANGER,
+		"Smart Peek"
+	},
+};
+
+Task_t	tlGruntSmartReload[] =
+{
+	{ TASK_STOP_MOVING,				(float)0					},
+	{ TASK_SET_FAIL_SCHEDULE,		(float)SCHED_RELOAD			},
+	{ TASK_WAIT,					(float)0.1					},
+	{ TASK_GRUNT_FIND_COVER,		(float)0					},
+	{ TASK_GRUNT_SPEAK_SENTENCE,	(float)0					},
+	{ TASK_RUN_PATH,				(float)0					},
+	{ TASK_WAIT_FOR_MOVEMENT,		(float)0					},
+	{ TASK_REMEMBER,				(float)bits_MEMORY_INCOVER	},
+	{ TASK_FACE_ENEMY,				(float)0					},
+	{ TASK_PLAY_SEQUENCE,			(float)ACT_RELOAD			},
+	{ TASK_SET_SCHEDULE,			(float)SCHED_GRUNT_HIDE		},
+};
+
+Schedule_t slGruntSmartReload[] =
+{
+	{
+		tlGruntSmartReload,
+		ARRAYSIZE ( tlGruntSmartReload ),
+		bits_COND_HEAVY_DAMAGE	|
+		bits_COND_HEAR_SOUND,
+
+		bits_SOUND_DANGER,
+		"Smart Reload"
+	}
+};
+
+
 DEFINE_CUSTOM_SCHEDULES( CHGrunt )
 {
 	slGruntFail,
@@ -1856,6 +2163,13 @@ DEFINE_CUSTOM_SCHEDULES( CHGrunt )
 	slGruntRepel,
 	slGruntRepelAttack,
 	slGruntRepelLand,
+	slGruntSmartAttackA,
+	slGruntSmartAttackB,
+	slGruntSmartLineOfFire,
+	slGruntSmartCover,
+	slGruntSmartHide,
+	slGruntSmartPeek,
+	slGruntSmartReload,
 };
 
 IMPLEMENT_CUSTOM_SCHEDULES( CHGrunt, CSquadMonster );
@@ -1970,6 +2284,402 @@ void CHGrunt :: SetActivity ( Activity NewActivity )
 }
 
 //=========================================================
+// SmartCombat - the changes of the mod only apply to fights
+// against players. Battles between monsters stay as the map
+// makers know them.
+//=========================================================
+BOOL CHGrunt :: SmartCombat( void )
+{
+	return mod_smartgrunts->value != 0 && m_hEnemy != NULL && m_hEnemy->IsPlayer();
+}
+
+void CHGrunt :: DebugMessage( const char *pszText )
+{
+	if ( !mod_gruntdebug.value )
+		return;
+
+	// not ALERT, that needs "developer 1"
+	CBaseEntity *pPlayer = UTIL_PlayerByIndex( 1 );
+	if ( pPlayer )
+	{
+		CLIENT_PRINTF( pPlayer->edict(), print_console, UTIL_VarArgs( "%.1f grunt %d (health %.0f, ammo %d): %s\n",
+			gpGlobals->time, entindex(), pev->health, m_cAmmoLoaded, pszText ) );
+	}
+}
+
+//=========================================================
+// DebugShowState - what the soldier near the crosshair does,
+// also through walls
+//=========================================================
+void CHGrunt :: DebugShowState( void )
+{
+	CBaseEntity *pPlayer = UTIL_PlayerByIndex( 1 );
+	if ( !pPlayer || !IsAlive() )
+		return;
+
+	UTIL_MakeVectors( pPlayer->pev->v_angle );
+	if ( DotProduct( ( Center() - pPlayer->EyePosition() ).Normalize(), gpGlobals->v_forward ) < 0.99 )
+		return;
+
+	hudtextparms_t params;
+	memset( &params, 0, sizeof( params ) );
+	params.x = -1;
+	params.y = 0.65;
+	params.r1 = params.g1 = params.b1 = 255;
+	params.r2 = params.g2 = params.b2 = 255;
+	params.holdTime = 0.4;
+	params.channel = 4;
+
+	UTIL_HudMessage( pPlayer, params, UTIL_VarArgs( "grunt %d: %s\nhealth %.0f, ammo %d, %s", entindex(),
+		m_pSchedule ? m_pSchedule->pName : "no schedule", pev->health, m_cAmmoLoaded,
+		m_hEnemy == NULL ? "no enemy" : HasConditions( bits_COND_ENEMY_OCCLUDED ) ? "enemy hidden" : "enemy in sight" ) );
+}
+
+//=========================================================
+// ShouldSeekCover - not all the time, he has to attack too
+//=========================================================
+BOOL CHGrunt :: ShouldSeekCover( void )
+{
+	if ( gpGlobals->time < m_flNextCoverTime )
+		return FALSE;
+
+	return IsUnderFire() || ( IsBadlyHurt() && !HasConditions( bits_COND_ENEMY_OCCLUDED ) );
+}
+
+//=========================================================
+// GetSmartSchedule - decisions of smart soldiers before the
+// original ones. NULL = nothing special, go on as usual.
+//=========================================================
+Schedule_t *CHGrunt :: GetSmartSchedule( void )
+{
+	if ( HasConditions( bits_COND_NEW_ENEMY | bits_COND_NO_AMMO_LOADED ) )
+		return NULL;
+
+	if ( ShouldSeekCover() )
+	{
+		m_iSentence = HGRUNT_SENT_COVER;
+		return GetScheduleOfType( SCHED_TAKE_COVER_FROM_ENEMY );
+	}
+
+	// A single hit is no reason to run or flinch, and he has just been in cover
+	ClearConditions( bits_COND_LIGHT_DAMAGE );
+
+	if ( HasConditions( bits_COND_ENEMY_OCCLUDED ) && HasMemory( bits_MEMORY_GRUNT_PEEK ) &&
+		 !HasConditions( bits_COND_CAN_RANGE_ATTACK2 ) && OccupySlot( bits_SLOTS_HGRUNT_ENGAGE ) )
+	{
+		Forget( bits_MEMORY_GRUNT_PEEK );
+		return GetScheduleOfType( SCHED_GRUNT_PEEK );
+	}
+
+	return NULL;
+}
+
+Schedule_t *CHGrunt :: GetSmartCoverSchedule( void )
+{
+	m_flNextCoverTime = gpGlobals->time + GRUNT_COVER_INTERVAL;
+
+	if ( !IsUnderFire() && !IsBadlyHurt() )
+	{
+		if ( InSquad() )
+		{
+			if ( g_iSkillLevel == SKILL_HARD && HasConditions( bits_COND_CAN_RANGE_ATTACK2 ) && OccupySlot( bits_SLOTS_HGRUNT_GRENADE ) )
+			{
+				if ( FOkToSpeak() )
+				{
+					SENTENCEG_PlayRndSz( ENT(pev), "HG_THROW", HGRUNT_SENTENCE_VOLUME, GRUNT_ATTN, 0, m_voicePitch );
+					JustSpoke();
+				}
+				return &slGruntTossGrenadeCover[ 0 ];
+			}
+		}
+		else if ( gpGlobals->time >= m_flNextGrenadeDrop && FBitSet( pev->weapons, HGRUNT_HANDGRENADE ) && RANDOM_LONG(0,1) )
+		{
+			m_flNextGrenadeDrop = gpGlobals->time + 15;
+			return &slGruntGrenadeCover[ 0 ];
+		}
+	}
+
+	return &slGruntSmartCover[ 0 ];
+}
+
+//=========================================================
+// GetThreatEyes - where the enemy looks from. Behind a wall
+// only the last known position counts.
+//=========================================================
+int CHGrunt :: GetThreatEyes( Vector *pEyes )
+{
+	TraceResult tr;
+
+	pEyes[0] = HasConditions( bits_COND_ENEMY_OCCLUDED ) ? m_vecEnemyLKP : m_hEnemy->pev->origin;
+	// someone who ducks can stand up again
+	pEyes[0].z += max( m_hEnemy->pev->view_ofs.z, VEC_VIEW.z );
+
+	Vector vecRight = CrossProduct( pev->origin - pEyes[0], Vector( 0, 0, 1 ) ).Normalize() * 32;
+
+	int iCount = 1;
+	for ( int i = -1; i <= 1; i += 2 )
+	{
+		UTIL_TraceLine( pEyes[0], pEyes[0] + vecRight * i, ignore_monsters, ignore_glass, ENT(pev), &tr );
+		if ( tr.flFraction > 0.25 && !tr.fStartSolid )
+			pEyes[ iCount++ ] = pEyes[0] + vecRight * ( i * ( tr.flFraction - 0.2 ) );
+	}
+	return iCount;
+}
+
+//=========================================================
+// SpotQuality - the original only checks one line to the
+// eyes, so half of the body could stick out.
+//=========================================================
+int CHGrunt :: SpotQuality( const Vector &vecSpot, const Vector *pEyes )
+{
+	TraceResult tr;
+	Vector vecBody[4];
+	Vector vecSide = CrossProduct( vecSpot - pEyes[0], Vector( 0, 0, 1 ) ).Normalize() * 14;
+
+	vecBody[0] = vecSpot + Vector( 0, 0, 64 );
+	vecBody[1] = vecSpot + Vector( 0, 0, 36 );
+	vecBody[2] = vecSpot + Vector( 0, 0, 48 ) + vecSide;
+	vecBody[3] = vecSpot + Vector( 0, 0, 48 ) - vecSide;
+
+	for ( int i = 0; i < 4; i++ )
+	{
+		UTIL_TraceLine( pEyes[0], vecBody[i], ignore_monsters, ignore_glass, ENT(pev), &tr );
+		if ( tr.flFraction == 1.0 )
+			return GRUNT_SPOT_VISIBLE;
+	}
+
+	for ( int iEye = 1; iEye < GRUNT_THREAT_EYES; iEye++ )
+	{
+		for ( int i = 0; i < 2; i++ )
+		{
+			UTIL_TraceLine( pEyes[iEye], vecBody[i], ignore_monsters, ignore_glass, ENT(pev), &tr );
+			if ( tr.flFraction == 1.0 )
+				return GRUNT_SPOT_PARTIAL;
+		}
+	}
+	return GRUNT_SPOT_HIDDEN;
+}
+
+//=========================================================
+// IsSpotTaken - someone of the squad is there or on his way
+//=========================================================
+BOOL CHGrunt :: IsSpotTaken( const Vector &vecSpot )
+{
+	if ( !InSquad() )
+		return FALSE;
+
+	CSquadMonster *pLeader = MySquadLeader();
+	for ( int i = 0; i < MAX_SQUAD_MEMBERS; i++ )
+	{
+		CSquadMonster *pMember = pLeader->MySquadMember( i );
+		if ( !pMember || pMember == this )
+			continue;
+		if ( ( vecSpot - pMember->pev->origin ).Length() < 80 )
+			return TRUE;
+		if ( !pMember->FRouteClear() && ( vecSpot - pMember->m_vecMoveGoal ).Length() < 80 )
+			return TRUE;
+	}
+	return FALSE;
+}
+
+//=========================================================
+// FindSmartCover - collects spots around the soldier and
+// nodes, checks the best ones for real cover and starts the
+// move. TRUE without a route: he is already in cover.
+//=========================================================
+static void AddSpot( gruntspot_t *pSpots, int &iCount, const Vector &vecOrigin, float flScore, int iNode )
+{
+	int i;
+
+	if ( iCount == GRUNT_COVER_MAX_SPOTS )
+	{
+		if ( flScore >= pSpots[ iCount - 1 ].flScore )
+			return;
+		iCount--;
+	}
+
+	for ( i = iCount; i > 0 && pSpots[ i - 1 ].flScore > flScore; i-- )
+		pSpots[i] = pSpots[ i - 1 ];
+
+	pSpots[i].vecOrigin = vecOrigin;
+	pSpots[i].flScore = flScore;
+	pSpots[i].iNode = iNode;
+	iCount++;
+}
+
+BOOL CHGrunt :: FindSmartCover( void )
+{
+	static gruntspot_t s_Spots[ GRUNT_COVER_MAX_SPOTS ];
+	int iQuality[ GRUNT_COVER_MAX_SPOTS ];
+	Vector vecEyes[ GRUNT_THREAT_EYES ];
+	int iCount = 0, iRoutes = 0;
+	int i, j;
+
+	int iEyes = GetThreatEyes( vecEyes );
+	for ( i = iEyes; i < GRUNT_THREAT_EYES; i++ )
+		vecEyes[i] = vecEyes[0];
+
+	RouteClear();
+
+	// Stay if this place is good and nobody hits him here
+	if ( gpGlobals->time - m_flLastHitTime > 1.0 && SpotQuality( pev->origin, vecEyes ) == GRUNT_SPOT_HIDDEN )
+	{
+		m_iSentence = HGRUNT_SENT_NONE;
+		DebugMessage( "already in cover" );
+		return TRUE;
+	}
+
+	const float flMyThreatDist = ( pev->origin - vecEyes[0] ).Length();
+
+	// 1. A few steps in every direction, works without nodes
+	float flYaw = UTIL_VecToYaw( pev->origin - vecEyes[0] ) * ( M_PI / 180 );
+	for ( i = 0; i < 8; i++ )
+	{
+		Vector vecDir( cos( flYaw + i * M_PI / 4 ), sin( flYaw + i * M_PI / 4 ), 0 );
+		for ( j = 1; j <= 3; j++ )
+		{
+			Vector vecSpot = pev->origin + vecDir * ( j * 64 );
+			float flThreatDist = ( vecSpot - vecEyes[0] ).Length();
+			if ( flThreatDist > GRUNT_COVER_MIN_THREAT_DIST && !IsSpotTaken( vecSpot ) )
+				AddSpot( s_Spots, iCount, vecSpot, j * 64 + max( flMyThreatDist - flThreatDist, 0.0f ), NO_NODE );
+		}
+	}
+
+	// 2. Nodes
+	int iMyNode = NO_NODE, iThreatNode = NO_NODE, iHull = 0;
+	if ( WorldGraph.m_fGraphPresent && WorldGraph.m_fGraphPointersSet )
+	{
+		iMyNode = WorldGraph.FindNearestNode( pev->origin, this );
+		iHull = WorldGraph.HullIndex( this );
+	}
+	if ( iMyNode != NO_NODE )
+	{
+		iThreatNode = WorldGraph.FindNearestNode( vecEyes[0], this );
+		const float flRadius = CoverRadius();
+
+		for ( i = 0; i < WorldGraph.m_cNodes; i++ )
+		{
+			const Vector &vecNode = WorldGraph.Node( i ).m_vecOrigin;
+			float flDist = ( vecNode - pev->origin ).Length();
+			if ( flDist > flRadius )
+				continue;
+			float flThreatDist = ( vecNode - vecEyes[0] ).Length();
+			if ( flThreatDist > GRUNT_COVER_MIN_THREAT_DIST && !IsSpotTaken( vecNode ) )
+				AddSpot( s_Spots, iCount, vecNode, flDist + max( flMyThreatDist - flThreatDist, 0.0f ), i );
+		}
+	}
+
+	// First only spots with full cover, then the others. Each spot is checked once.
+	for ( i = 0; i < iCount; i++ )
+		iQuality[i] = -1;
+
+	for ( int iWanted = GRUNT_SPOT_HIDDEN; iWanted > GRUNT_SPOT_VISIBLE; iWanted-- )
+	{
+		for ( i = 0; i < iCount && iRoutes < GRUNT_COVER_MAX_ROUTES; i++ )
+		{
+			const gruntspot_t &spot = s_Spots[i];
+
+			if ( iQuality[i] < 0 )
+				iQuality[i] = SpotQuality( spot.vecOrigin, vecEyes );
+			if ( iQuality[i] != iWanted )
+				continue;
+
+			if ( spot.iNode == NO_NODE )
+			{
+				iRoutes++;
+				if ( CheckLocalMove( pev->origin, spot.vecOrigin, NULL, NULL ) != LOCALMOVE_VALID )
+					continue;
+			}
+			else if ( spot.iNode != iMyNode )
+			{
+				// reachable, not a long way, and not past the enemy?
+				float flPath = WorldGraph.PathLength( iMyNode, spot.iNode, iHull, m_afCapability );
+				if ( flPath <= 0 || flPath > CoverRadius() * 1.5 )
+					continue;
+				if ( iThreatNode != NO_NODE && iThreatNode != iMyNode )
+				{
+					float flThreatPath = WorldGraph.PathLength( iThreatNode, spot.iNode, iHull, m_afCapability );
+					if ( iThreatNode == spot.iNode || ( flThreatPath > 0 && flThreatPath < flPath ) )
+						continue;
+				}
+				iRoutes++;
+			}
+
+			if ( !MoveToLocation( ACT_RUN, 0, spot.vecOrigin ) )
+				continue;
+
+			if ( mod_gruntdebug.value )
+			{
+				DebugMessage( UTIL_VarArgs( "%s cover %.0f units away, %s", iWanted == GRUNT_SPOT_HIDDEN ? "full" : "partial",
+					( spot.vecOrigin - pev->origin ).Length(), spot.iNode == NO_NODE ? "no node" : "node" ) );
+
+				MESSAGE_BEGIN( MSG_BROADCAST, SVC_TEMPENTITY );
+					WRITE_BYTE( TE_BEAMPOINTS );
+					WRITE_COORD( pev->origin.x );
+					WRITE_COORD( pev->origin.y );
+					WRITE_COORD( pev->origin.z + 40 );
+					WRITE_COORD( spot.vecOrigin.x );
+					WRITE_COORD( spot.vecOrigin.y );
+					WRITE_COORD( spot.vecOrigin.z + 40 );
+					WRITE_SHORT( g_sModelIndexLaser );
+					WRITE_BYTE( 0 );	// start frame
+					WRITE_BYTE( 0 );	// framerate
+					WRITE_BYTE( 40 );	// life in 0.1 s
+					WRITE_BYTE( 8 );	// width
+					WRITE_BYTE( 0 );	// noise
+					WRITE_BYTE( iWanted == GRUNT_SPOT_HIDDEN ? 0 : 255 );
+					WRITE_BYTE( 255 );
+					WRITE_BYTE( 0 );
+					WRITE_BYTE( 200 );	// brightness
+					WRITE_BYTE( 0 );	// speed
+				MESSAGE_END();
+			}
+			return TRUE;
+		}
+	}
+
+	RouteClear();
+	return FALSE;
+}
+
+//=========================================================
+// RunFindCover - waits for his turn, then searches. Without
+// a good spot the original search decides.
+//=========================================================
+void CHGrunt :: RunFindCover( void )
+{
+	static float s_flNextSearch = 0;
+
+	if ( m_hEnemy == NULL || gpGlobals->time < m_flNextCoverSearch )
+	{
+		TaskFail();
+		return;
+	}
+
+	// the time starts again on a new map
+	if ( gpGlobals->time < s_flNextSearch && s_flNextSearch - gpGlobals->time <= GRUNT_SEARCH_INTERVAL )
+		return;
+	s_flNextSearch = gpGlobals->time + GRUNT_SEARCH_INTERVAL;
+
+	if ( FindSmartCover() )
+	{
+		TaskComplete();
+		return;
+	}
+
+	Task_t task = { TASK_FIND_COVER_FROM_ENEMY, 0 };
+	CSquadMonster :: StartTask( &task );
+
+	if ( HasConditions( bits_COND_TASK_FAILED ) )
+	{
+		m_flNextCoverSearch = gpGlobals->time + 1.5;
+		DebugMessage( "no cover at all" );
+	}
+	else
+		DebugMessage( "no good cover, original search found something" );
+}
+
+//=========================================================
 // Get Schedule!
 //=========================================================
 Schedule_t *CHGrunt :: GetSchedule( void )
@@ -2040,6 +2750,13 @@ Schedule_t *CHGrunt :: GetSchedule( void )
 			{
 				// call base class, all code to handle dead enemies is centralized there.
 				return CBaseMonster :: GetSchedule();
+			}
+
+			if ( SmartCombat() )
+			{
+				Schedule_t *pSmart = GetSmartSchedule();
+				if ( pSmart )
+					return pSmart;
 			}
 
 // new enemy
@@ -2226,6 +2943,9 @@ Schedule_t* CHGrunt :: GetScheduleOfType ( int Type )
 	{
 	case SCHED_TAKE_COVER_FROM_ENEMY:
 		{
+			if ( SmartCombat() )
+				return GetSmartCoverSchedule();
+
 			if ( InSquad() )
 			{
 				if ( g_iSkillLevel == SKILL_HARD && HasConditions( bits_COND_CAN_RANGE_ATTACK2 ) && OccupySlot( bits_SLOTS_HGRUNT_GRENADE ) )
@@ -2276,6 +2996,8 @@ Schedule_t* CHGrunt :: GetScheduleOfType ( int Type )
 		break;
 	case SCHED_GRUNT_ESTABLISH_LINE_OF_FIRE:
 		{
+			if ( SmartCombat() )
+				return &slGruntSmartLineOfFire[ 0 ];
 			return &slGruntEstablishLineOfFire[ 0 ];
 		}
 		break;
@@ -2284,7 +3006,10 @@ Schedule_t* CHGrunt :: GetScheduleOfType ( int Type )
 			// randomly stand or crouch
 			if (RANDOM_LONG(0,9) == 0)
 				m_fStanding = RANDOM_LONG(0,1);
-		 
+
+			if ( SmartCombat() )
+				return m_fStanding ? &slGruntSmartAttackB[ 0 ] : &slGruntSmartAttackA[ 0 ];
+
 			if (m_fStanding)
 				return &slGruntRangeAttack1B[ 0 ];
 			else
@@ -2308,7 +3033,21 @@ Schedule_t* CHGrunt :: GetScheduleOfType ( int Type )
 		}
 	case SCHED_GRUNT_COVER_AND_RELOAD:
 		{
+			if ( SmartCombat() )
+			{
+				m_iSentence = HGRUNT_SENT_COVER;
+				return &slGruntSmartReload[ 0 ];
+			}
 			return &slGruntHideReload[ 0 ];
+		}
+	case SCHED_GRUNT_HIDE:
+		{
+			return &slGruntSmartHide[ 0 ];
+		}
+	case SCHED_GRUNT_PEEK:
+		{
+			DebugMessage( "leaves cover" );
+			return &slGruntSmartPeek[ 0 ];
 		}
 	case SCHED_GRUNT_FOUND_ENEMY:
 		{

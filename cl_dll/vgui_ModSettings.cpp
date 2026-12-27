@@ -48,7 +48,7 @@ extern "C"
 
 enum settingtype_t { SETTING_SWITCH = 0, SETTING_SLIDER, SETTING_KEY };
 
-enum { GROUP_VIDEO = 0, GROUP_HUD, GROUP_WEAPONS, GROUP_LAMP, GROUP_MOVE, GROUP_KEYS, NUM_GROUPS };
+enum { GROUP_VIDEO = 0, GROUP_HUD, GROUP_WEAPONS, GROUP_LAMP, GROUP_MOVE, GROUP_ENEMIES, GROUP_KEYS, NUM_GROUPS };
 
 static const char *s_pszGroups[NUM_GROUPS] =
 {
@@ -57,6 +57,7 @@ static const char *s_pszGroups[NUM_GROUPS] =
 	"Weapons, effects",
 	"Flashlight",
 	"Movement",
+	"Enemies",
 	"Keys",
 };
 
@@ -103,6 +104,8 @@ static const setting_t s_Settings[] =
 	{ GROUP_MOVE, SETTING_SWITCH, "mod_mantle", "Climb ledges", "Jump at a ledge and hold forward", 1, 0, 1, 1, PHYSKEY_MANTLE },
 	{ GROUP_MOVE, SETTING_SWITCH, "mod_lean", "Lean", "Look around corners. See \"Keys\" for the keys.", 1, 0, 1, 1, PHYSKEY_LEAN },
 
+	{ GROUP_ENEMIES, SETTING_SWITCH, "mod_smartgrunts", "Smarter soldiers", "They use cover better. Off: they fight as in the original.", 1, 0, 1, 1, NULL },
+
 	{ GROUP_KEYS, SETTING_KEY, "mod_menu", "This window", "Opens and closes the settings. Suggestion: F2", 0, 0, 0, 0, NULL },
 	{ GROUP_KEYS, SETTING_KEY, "togglewalk", "Toggle walk", "Press once to walk slowly, press again to run", 0, 0, 0, 0, NULL },
 	{ GROUP_KEYS, SETTING_KEY, "+walk", "Walk (hold)", "Walk slowly while the key is held", 0, 0, 0, 0, NULL },
@@ -114,8 +117,8 @@ static const setting_t s_Settings[] =
 #define NUM_SETTINGS	( (int)ARRAYSIZE( s_Settings ) )
 
 // Rules of the server. The client registers them too, because the config is loaded before
-// the server DLL. Without that the saved values would be lost, see RegisterMoveCvar in dlls/game.cpp.
-static const char *s_pszServerCvars[] = { "mod_sprint", "mod_slide", "mod_mantle", "mod_lean" };
+// the server DLL. Without that the saved values would be lost, see RegisterSharedCvar in dlls/game.cpp.
+static const char *s_pszServerCvars[] = { "mod_sprint", "mod_slide", "mod_mantle", "mod_lean", "mod_smartgrunts" };
 
 // Things under the mouse
 enum

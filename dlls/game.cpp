@@ -53,6 +53,11 @@ cvar_t	*mod_slide = &s_mod_slide;
 cvar_t	*mod_mantle = &s_mod_mantle;
 cvar_t	*mod_lean = &s_mod_lean;
 
+// Soldiers (monster_human_grunt)
+static cvar_t	s_mod_smartgrunts = {"mod_smartgrunts","1", FCVAR_SERVER | FCVAR_ARCHIVE };	// 0 = they fight as in the original game
+cvar_t	*mod_smartgrunts = &s_mod_smartgrunts;
+cvar_t	mod_gruntdebug = {"mod_gruntdebug","0", FCVAR_SERVER };	// for developers: decisions in the console, a beam to the chosen cover
+
 // Engine Cvars
 cvar_t 	*g_psv_gravity = NULL;
 cvar_t	*g_psv_aim = NULL;
@@ -467,7 +472,7 @@ cvar_t sv_busters = { "sv_busters", "0" };
 
 // The client of the same game registers these variables earlier, because the config is loaded
 // before this DLL and saved values would be lost. Alone (dedicated server) they are ours.
-static cvar_t *RegisterMoveCvar( cvar_t *pOwn )
+static cvar_t *RegisterSharedCvar( cvar_t *pOwn )
 {
 	cvar_t *pShared = CVAR_GET_POINTER( pOwn->name );
 	if ( pShared )
@@ -512,10 +517,12 @@ void GameDLLInit( void )
 
 	CVAR_REGISTER (&mp_chattime);
 
-	mod_sprint = RegisterMoveCvar( &s_mod_sprint );
-	mod_slide = RegisterMoveCvar( &s_mod_slide );
-	mod_mantle = RegisterMoveCvar( &s_mod_mantle );
-	mod_lean = RegisterMoveCvar( &s_mod_lean );
+	mod_sprint = RegisterSharedCvar( &s_mod_sprint );
+	mod_slide = RegisterSharedCvar( &s_mod_slide );
+	mod_mantle = RegisterSharedCvar( &s_mod_mantle );
+	mod_lean = RegisterSharedCvar( &s_mod_lean );
+	mod_smartgrunts = RegisterSharedCvar( &s_mod_smartgrunts );
+	CVAR_REGISTER( &mod_gruntdebug );
 
 	CVAR_REGISTER( &sv_busters );
 
