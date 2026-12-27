@@ -6,6 +6,7 @@ mod_dust.spr   soft puffs, 4 random shapes      (index alpha, coloured in code)
 mod_chip.spr   splinters and shards, 4 shapes   (index alpha, coloured in code)
 mod_spark.spr  glowing streak                   (additive)
 mod_glow.spr   round glow                       (additive)
+mod_laserdot.spr  laser dot of the rocket launcher (additive, red)
 """
 import math
 import os
@@ -16,13 +17,15 @@ ADDITIVE = 1
 INDEXALPHA = 2
 
 
-def write_sprite(name, size, tex_format, frames):
+def write_sprite(name, size, tex_format, frames, palette=None):
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
     with open(path, "wb") as f:
         f.write(struct.pack("<4siiifiiifi", b"IDSP", 2, 2, tex_format,
                             size * 0.7071, size, size, len(frames), 0.0, 1))
         f.write(struct.pack("<h", 256))
-        if tex_format == INDEXALPHA:
+        if palette:
+            f.write(bytes(palette))
+        elif tex_format == INDEXALPHA:
             f.write(bytes([255] * 768))
         else:
             f.write(bytes(v for i in range(256) for v in (i, i, i)))
@@ -103,9 +106,29 @@ def glow(size):
     return out
 
 
+def laser_dot(size):
+    out = []
+    for i in range(size * size):
+        r = math.hypot((i % size + 0.5) / size * 2 - 1, (i // size + 0.5) / size * 2 - 1)
+        core = smooth(0.42, 0.2, r)
+        halo = max(0.0, 1 - r) ** 2.2
+        out.append(min(1.0, 0.62 * core + 0.38 * smooth(0.24, 0.0, r) + 0.42 * halo * (1 - core)))
+    return out
+
+
+def laser_palette():
+    # black, red, then almost white for the core
+    out = []
+    for i in range(256):
+        v = i / 255
+        out += [int(255 * min(1.0, v / 0.6)), int(225 * smooth(0.6, 1.0, v) + 18 * v), int(205 * smooth(0.6, 1.0, v) + 12 * v)]
+    return out
+
+
 rng = random.Random(25)
 write_sprite("mod_dust.spr", 64, INDEXALPHA, [dust(rng, 64) for _ in range(4)])
 write_sprite("mod_chip.spr", 32, INDEXALPHA,
              [chip(rng, 32, 5, 1.0), chip(rng, 32, 6, 0.8), chip(rng, 32, 4, 0.35), chip(rng, 32, 5, 0.25)])
 write_sprite("mod_spark.spr", 32, ADDITIVE, [spark(32)])
 write_sprite("mod_glow.spr", 32, ADDITIVE, [glow(32)])
+write_sprite("mod_laserdot.spr", 32, ADDITIVE, [laser_dot(32)], laser_palette())

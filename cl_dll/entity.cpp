@@ -4,6 +4,7 @@
 
 #include "hud.h"
 #include "cl_util.h"
+#include "laser_dot.h"
 #include "const.h"
 #include "entity_types.h"
 #include "studio_event.h" // def. of mstudioevent_t
@@ -39,6 +40,7 @@ int CL_DLLEXPORT HUD_AddEntity( int type, struct cl_entity_s *ent, const char *m
 	{
 	case ET_NORMAL:
 		Bench_CheckEntity( type, ent, modelname );
+		LaserDot_AddEntity( ent, modelname );
 		break;
 	case ET_PLAYER:
 	case ET_BEAM:

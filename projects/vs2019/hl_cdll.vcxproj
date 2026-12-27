@@ -172,6 +172,7 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClCompile Include="..\..\cl_dll\gun_light.cpp" />
     <ClCompile Include="..\..\cl_dll\hud_image.cpp" />
     <ClCompile Include="..\..\cl_dll\hud_modern.cpp" />
+    <ClCompile Include="..\..\cl_dll\laser_dot.cpp" />
     <ClCompile Include="..\..\cl_dll\voice_status.cpp" />
     <ClCompile Include="..\..\common\parsemsg.cpp" />
     <ClCompile Include="..\..\external\GLEW\glew.c" />
@@ -237,6 +238,7 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClInclude Include="..\..\cl_dll\gun_light.h" />
     <ClInclude Include="..\..\cl_dll\hud_image.h" />
     <ClInclude Include="..\..\cl_dll\hud_modern.h" />
+    <ClInclude Include="..\..\cl_dll\laser_dot.h" />
     <ClInclude Include="..\..\cl_dll\wrect.h" />
     <ClInclude Include="..\..\common\parsemsg.h" />
     <ClInclude Include="..\..\game_shared\vgui_scrollbar2.h" />
