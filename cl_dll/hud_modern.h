@@ -24,6 +24,22 @@ enum ammoicon_t
 	AMMOICON_SNARK,
 };
 
+// Crosshairs, new weapons are assigned in hl_weapons.cpp
+enum crosshair_t
+{
+	CROSSHAIR_CROSS = 0,
+	CROSSHAIR_REVOLVER,
+	CROSSHAIR_WIDE,
+	CROSSHAIR_CROSSBOW,
+	CROSSHAIR_RING,
+	CROSSHAIR_ROCKET,
+	CROSSHAIR_GAUSS,
+	CROSSHAIR_EGON,
+	CROSSHAIR_DIAGONAL,
+	CROSSHAIR_DOT,
+	CROSSHAIR_SCOPE,
+};
+
 // One weapon in the menu at the top
 struct hudweapon_t
 {
@@ -54,7 +70,7 @@ struct hudpickup_t
 
 #ifdef _WIN32
 
-// Registers mod_hud, mod_hud_scale, mod_hitmark and the HitMark message
+// Registers mod_hud, mod_hud_scale, mod_crosshair, mod_hitmark and the HitMark message
 void ModernHud_Init( void );
 
 // Forgets old values, call from HUD_VidInit
@@ -85,6 +101,10 @@ void ModernHud_ShowPain( void );	// call every frame in which it is visible
 
 void ModernHud_SetFlashlight( bool bOn, int iBattery );
 
+// False = the engine has to draw the old crosshair
+bool ModernHud_CrosshairActive( void );
+void ModernHud_SetCrosshair( int iWeaponId, bool bZoomed, bool bOnTarget );
+
 // Draws and clears what was set, call after all other HUD elements
 void ModernHud_Draw( void );
 
@@ -104,6 +124,8 @@ inline void ModernHud_AddPain( const float * ) {}
 inline void ModernHud_ClearPain( void ) {}
 inline void ModernHud_ShowPain( void ) {}
 inline void ModernHud_SetFlashlight( bool, int ) {}
+inline bool ModernHud_CrosshairActive( void ) { return false; }
+inline void ModernHud_SetCrosshair( int, bool, bool ) {}
 inline void ModernHud_Draw( void ) {}
 
 #endif

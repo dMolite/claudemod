@@ -22,6 +22,7 @@
 // Clip size and ammo symbol of a weapon, see hl_weapons.cpp
 int HUD_GetWeaponMaxClip( int iId );
 int HUD_GetWeaponAmmoIcon( int iId );
+int HUD_GetWeaponCrosshair( int iId, bool bZoomed );
 
 #define MARGIN_X		48.0f
 #define MARGIN_Y		34.0f
@@ -131,6 +132,8 @@ struct bar_t
 static cvar_t	*mod_hud = NULL;
 static cvar_t	*mod_hud_scale = NULL;
 static cvar_t	*mod_hitmark = NULL;
+static cvar_t	*mod_crosshair = NULL;
+static cvar_t	*crosshair = NULL;	// of the engine
 
 static int		s_iGeneration = 0;
 static int		s_iReload = 0;
@@ -165,6 +168,9 @@ static bool		s_bFlashlight, s_bFlashlightOn;
 static int		s_iBattery;
 static float	s_flFlashlight = 0.0f;	// 0-1, hidden while it is off and full
 
+static bool		s_bCrosshair, s_bCrosshairTarget;
+static int		s_iCrosshair;
+
 static int		s_bitsHitMark = 0;
 static float	s_flHitMark = 0.0f;		// 1 = new, 0 = gone
 
@@ -188,6 +194,7 @@ static int MsgFunc_HitMark( const char *pszName, int iSize, void *pbuf )
 
 void ModernHud_Init( void )
 {
+	mod_crosshair = CVAR_CREATE( "mod_crosshair", "1", FCVAR_ARCHIVE );
 	mod_hitmark = CVAR_CREATE( "mod_hitmark", "1", FCVAR_ARCHIVE );
 	gEngfuncs.pfnHookUserMsg( "HitMark", MsgFunc_HitMark );
 	mod_hud = CVAR_CREATE( "mod_hud", "1", FCVAR_ARCHIVE );
@@ -321,6 +328,20 @@ void ModernHud_SetFlashlight( bool bOn, int iBattery )
 	s_bFlashlight = true;
 	s_bFlashlightOn = bOn;
 	s_iBattery = iBattery;
+}
+
+bool ModernHud_CrosshairActive( void )
+{
+	return mod_crosshair && mod_crosshair->value && ModernHud_Active();
+}
+
+void ModernHud_SetCrosshair( int iWeaponId, bool bZoomed, bool bOnTarget )
+{
+	if ( !crosshair )
+		crosshair = gEngfuncs.pfnGetCvarPointer( "crosshair" );
+	s_bCrosshair = !crosshair || crosshair->value;
+	s_iCrosshair = HUD_GetWeaponCrosshair( iWeaponId, bZoomed );
+	s_bCrosshairTarget = bOnTarget;
 }
 
 //-----------------------------------------------------------------------------
@@ -873,6 +894,139 @@ static void DrawPain( float flCenterX, float flCenterY, float dt )
 	}
 }
 
+// One layer of the crosshair, the dark one is a pixel larger on every side
+struct crosshairlayer_t
+{
+	float	x, y;		// centre
+	float	flThick;	// even, so that both sides are the same
+	float	flGrow;
+	color_t	color;
+	float	flAlpha;
+
+	void Box( float cx, float cy, float w, float h ) const
+	{
+		DrawShape( SHAPE_BOX, x + cx - w * 0.5f - flGrow, y + cy - h * 0.5f - flGrow, w + flGrow * 2.0f, h + flGrow * 2.0f, color, flAlpha, flGrow );
+	}
+
+	void Dot( void ) const
+	{
+		Box( 0.0f, 0.0f, flThick, flThick );
+	}
+
+	// Left and right, or above and below
+	void Pair( bool bVertical, float flStart, float flLength ) const
+	{
+		const float flMiddle = flStart + flLength * 0.5f;
+		for ( int i = -1; i <= 1; i += 2 )
+		{
+			if ( bVertical )
+				Box( 0.0f, i * flMiddle, flThick, flLength );
+			else
+				Box( i * flMiddle, 0.0f, flLength, flThick );
+		}
+	}
+
+	void Arc( float flRadius, float flDirection, float flHalfWidth, float flWidth ) const
+	{
+		const float r = flWidth + flGrow, flSize = flRadius + r;
+		glUniform2f( glGetUniformLocation( s_iProgram, "u_Arc" ), flDirection, flHalfWidth );
+		DrawShape( SHAPE_ARC, x - flSize, y - flSize, flSize * 2.0f, flSize * 2.0f, color, flAlpha, r );
+	}
+
+	void Diagonal( float flStart, float flEnd ) const
+	{
+		const float flSize = flEnd + flThick + flGrow;
+		glUniform2f( glGetUniformLocation( s_iProgram, "u_Arc" ), flStart, flEnd );
+		DrawShape( SHAPE_HITMARK, x - flSize, y - flSize, flSize * 2.0f, flSize * 2.0f, color, flAlpha, flThick * 0.5f + flGrow );
+	}
+};
+
+static void DrawCrosshairLayer( const crosshairlayer_t &c )
+{
+	const float t = c.flThick;
+	switch ( s_iCrosshair )
+	{
+	case CROSSHAIR_REVOLVER:
+		c.Pair( false, S( 5 ), t );
+		c.Pair( true, S( 5 ), t );
+		break;
+	case CROSSHAIR_WIDE:
+		c.Dot();
+		c.Pair( false, S( 14 ), S( 6 ) );
+		c.Pair( true, S( 14 ), S( 6 ) );
+		break;
+	case CROSSHAIR_CROSSBOW:
+		c.Dot();
+		c.Pair( false, S( 11 ), S( 9 ) );
+		c.Pair( true, S( 6 ), t );
+		break;
+	case CROSSHAIR_RING:
+		c.Dot();
+		c.Arc( S( 13 ), 0.0f, 3.15f, t * 0.9f );
+		break;
+	case CROSSHAIR_ROCKET:
+		c.Dot();
+		for ( int i = -1; i <= 1; i += 2 )
+		{
+			// Corners of a frame
+			for ( int j = -1; j <= 1; j += 2 )
+			{
+				const float flEdge = S( 18 ), flLength = S( 7 );
+				c.Box( i * ( flEdge - flLength * 0.5f ), j * ( flEdge - t * 0.5f ), flLength, t );
+				c.Box( i * ( flEdge - t * 0.5f ), j * ( flEdge - flLength * 0.5f ), t, flLength );
+			}
+		}
+		break;
+	case CROSSHAIR_GAUSS:
+		c.Dot();
+		for ( int i = 0; i < 4; i++ )
+			c.Arc( S( 17 ), ( i + 0.5f ) * 1.5707963f, 0.6f, t * 0.7f );
+		break;
+	case CROSSHAIR_EGON:
+		c.Dot();
+		c.Arc( S( 19 ), 0.0f, 3.15f, t * 0.9f );
+		break;
+	case CROSSHAIR_DIAGONAL:
+		c.Dot();
+		c.Diagonal( S( 7 ), S( 13 ) );
+		break;
+	case CROSSHAIR_DOT:
+		c.Dot();
+		break;
+	case CROSSHAIR_SCOPE:
+		c.Dot();
+		c.Pair( false, S( 12 ), S( 108 ) );
+		c.Pair( true, S( 12 ), S( 36 ) );
+		for ( int i = 1; i <= 4; i++ )
+		{
+			c.Box( S( 24.0f * i ), 0.0f, t, 2.0f * S( i % 2 ? 4.0f : 7.0f ) );
+			c.Box( -S( 24.0f * i ), 0.0f, t, 2.0f * S( i % 2 ? 4.0f : 7.0f ) );
+		}
+		break;
+	default:
+		c.Pair( false, S( 6 ), S( 7 ) );
+		c.Pair( true, S( 6 ), S( 7 ) );
+		break;
+	}
+}
+
+static void DrawCrosshair( float x, float y )
+{
+	crosshairlayer_t layer;
+	layer.x = floorf( x );
+	layer.y = floorf( y );
+	layer.flThick = 2.0f * max( 1.0f, S( 1 ) );
+	layer.flGrow = 1.0f;
+	layer.color = COLOR_SHADOW;
+	layer.flAlpha = 0.5f;
+	DrawCrosshairLayer( layer );
+
+	layer.flGrow = 0.0f;
+	layer.color = s_bCrosshairTarget ? COLOR_LOW : COLOR_NORMAL;
+	layer.flAlpha = 0.95f;
+	DrawCrosshairLayer( layer );
+}
+
 static void DrawHitMark( float flCenterX, float flCenterY, float dt )
 {
 	const bool bKill = ( s_bitsHitMark & HITMARK_KILL ) != 0;
@@ -929,7 +1083,7 @@ void ModernHud_Draw( void )
 	if ( !bHitMark )
 		s_flHitMark = 0.0f;
 
-	if ( ( bHitMark || s_bHealth || s_bArmor || s_bAmmo || s_bMenu || s_iNumPickups || s_iNumDamage || s_bPain || s_bFlashlight ) && ModernHud_Active() )
+	if ( ( bHitMark || s_bCrosshair || s_bHealth || s_bArmor || s_bAmmo || s_bMenu || s_iNumPickups || s_iNumDamage || s_bPain || s_bFlashlight ) && ModernHud_Active() )
 	{
 		CGLStateGuard guard;
 
@@ -973,6 +1127,8 @@ void ModernHud_Draw( void )
 			const float flBottom = viewport[3] - S( MARGIN_Y );
 			if ( s_bPain )
 				DrawPain( viewport[2] * 0.5f, viewport[3] * 0.5f, dt );
+			if ( s_bCrosshair )
+				DrawCrosshair( viewport[2] * 0.5f, viewport[3] * 0.5f );
 			if ( bHitMark )
 				DrawHitMark( viewport[2] * 0.5f, viewport[3] * 0.5f, dt );
 			DrawDamage( (float)viewport[3] );
@@ -989,7 +1145,7 @@ void ModernHud_Draw( void )
 		}
 	}
 
-	s_bHealth = s_bArmor = s_bAmmo = s_bMenu = s_bPain = s_bFlashlight = false;
+	s_bHealth = s_bArmor = s_bAmmo = s_bMenu = s_bPain = s_bFlashlight = s_bCrosshair = false;
 	s_iNumWeapons = s_iNumPickups = s_iNumDamage = 0;
 }
 

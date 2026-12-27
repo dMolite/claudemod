@@ -151,6 +151,27 @@ int HUD_GetWeaponMaxClip( int iId )
 
 /*
 =====================
+HUD_GetWeaponCrosshair
+=====================
+*/
+int HUD_GetWeaponCrosshair( int iId, bool bZoomed )
+{
+	switch ( iId )
+	{
+	case WEAPON_PYTHON:		return bZoomed ? CROSSHAIR_DOT : CROSSHAIR_REVOLVER;
+	case WEAPON_CROSSBOW:	return bZoomed ? CROSSHAIR_SCOPE : CROSSHAIR_CROSSBOW;
+	case WEAPON_MP5:		return CROSSHAIR_WIDE;
+	case WEAPON_SHOTGUN:	return CROSSHAIR_RING;
+	case WEAPON_RPG:		return CROSSHAIR_ROCKET;
+	case WEAPON_GAUSS:		return CROSSHAIR_GAUSS;
+	case WEAPON_EGON:		return CROSSHAIR_EGON;
+	case WEAPON_HORNETGUN:	return CROSSHAIR_DIAGONAL;
+	default:				return CROSSHAIR_CROSS;
+	}
+}
+
+/*
+=====================
 HUD_GetWeaponAmmoIcon
 
 Symbol next to the ammo number, new weapons go here

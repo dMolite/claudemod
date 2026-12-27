@@ -507,6 +507,28 @@ int CHudAmmo::MsgFunc_AmmoX(const char *pszName, int iSize, void *pbuf)
 	return 1;
 }
 
+//
+// Crosshair: the engine draws the sprite, or the new HUD draws its own.
+// Weapons without a sprite have no crosshair in both cases.
+//
+static HSPRITE	s_hCrosshair = 0;
+static wrect_t	s_rcCrosshair;
+static bool		s_bModernCrosshair = false;
+static bool		s_bOnTarget = false;
+
+static void ApplyCrosshair( HSPRITE hSprite, wrect_t rc )
+{
+	static wrect_t nullrc;
+
+	s_hCrosshair = hSprite;
+	s_rcCrosshair = rc;
+	s_bModernCrosshair = ModernHud_CrosshairActive();
+	if ( hSprite && !s_bModernCrosshair )
+		SetCrosshair( hSprite, rc, 255, 255, 255 );
+	else
+		SetCrosshair( 0, nullrc, 0, 0, 0 );
+}
+
 int CHudAmmo::MsgFunc_AmmoPickup( const char *pszName, int iSize, void *pbuf )
 {
 	BEGIN_READ( pbuf, iSize );
@@ -555,12 +577,12 @@ int CHudAmmo::MsgFunc_HideWeapon( const char *pszName, int iSize, void *pbuf )
 	{
 		static wrect_t nullrc;
 		gpActiveSel = NULL;
-		SetCrosshair( 0, nullrc, 0, 0, 0 );
+		ApplyCrosshair( 0, nullrc );
 	}
 	else
 	{
 		if ( m_pWeapon )
-			SetCrosshair( m_pWeapon->hCrosshair, m_pWeapon->rcCrosshair, 255, 255, 255 );
+			ApplyCrosshair( m_pWeapon->hCrosshair, m_pWeapon->rcCrosshair );
 	}
 
 	return 1;
@@ -590,7 +612,7 @@ int CHudAmmo::MsgFunc_CurWeapon(const char *pszName, int iSize, void *pbuf )
 
 	if ( iId < 1 )
 	{
-		SetCrosshair(0, nullrc, 0, 0, 0);
+		ApplyCrosshair( 0, nullrc );
 		return 0;
 	}
 
@@ -621,20 +643,21 @@ int CHudAmmo::MsgFunc_CurWeapon(const char *pszName, int iSize, void *pbuf )
 		return 1;
 
 	m_pWeapon = pWeapon;
+	s_bOnTarget = fOnTarget != FALSE;
 
 	if ( gHUD.m_iFOV >= 90 )
 	{ // normal crosshairs
 		if (fOnTarget && m_pWeapon->hAutoaim)
-			SetCrosshair(m_pWeapon->hAutoaim, m_pWeapon->rcAutoaim, 255, 255, 255);
+			ApplyCrosshair( m_pWeapon->hAutoaim, m_pWeapon->rcAutoaim );
 		else
-			SetCrosshair(m_pWeapon->hCrosshair, m_pWeapon->rcCrosshair, 255, 255, 255);
+			ApplyCrosshair( m_pWeapon->hCrosshair, m_pWeapon->rcCrosshair );
 	}
 	else
 	{ // zoomed crosshairs
 		if (fOnTarget && m_pWeapon->hZoomedAutoaim)
-			SetCrosshair(m_pWeapon->hZoomedAutoaim, m_pWeapon->rcZoomedAutoaim, 255, 255, 255);
+			ApplyCrosshair( m_pWeapon->hZoomedAutoaim, m_pWeapon->rcZoomedAutoaim );
 		else
-			SetCrosshair(m_pWeapon->hZoomedCrosshair, m_pWeapon->rcZoomedCrosshair, 255, 255, 255);
+			ApplyCrosshair( m_pWeapon->hZoomedCrosshair, m_pWeapon->rcZoomedCrosshair );
 
 	}
 
@@ -867,6 +890,14 @@ int CHudAmmo::Draw(float flTime)
 {
 	int a, x, y, r, g, b;
 	int AmmoWidth;
+
+	if ( !gEngfuncs.IsSpectateOnly() && ( !g_iUser1 || g_iUser1 == OBS_IN_EYE ) )
+	{
+		if ( s_bModernCrosshair != ModernHud_CrosshairActive() )
+			ApplyCrosshair( s_hCrosshair, s_rcCrosshair );	// switched in the console
+		if ( s_bModernCrosshair && s_hCrosshair && m_pWeapon && !( gHUD.m_iHideHUDDisplay & HIDEHUD_WEAPONS ) )
+			ModernHud_SetCrosshair( m_pWeapon->iId, gHUD.m_iFOV < 90, s_bOnTarget );
+	}
 
 	if (!(gHUD.m_iWeaponBits & (1<<(WEAPON_SUIT)) ))
 		return 1;
