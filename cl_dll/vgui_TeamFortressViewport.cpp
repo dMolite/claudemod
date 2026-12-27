@@ -52,6 +52,7 @@
 #include "vgui_int.h"
 #include "vgui_TeamFortressViewport.h"
 #include "vgui_ServerBrowser.h"
+#include "vgui_ModSettings.h"
 #include "vgui_ScorePanel.h"
 #include "vgui_SpectatorPanel.h"
 
@@ -607,6 +608,9 @@ TeamFortressViewport::TeamFortressViewport(int x,int y,int wide,int tall) : Pane
 	CreateClassMenu();
 	CreateSpectatorMenu();
 	CreateScoreBoard();
+	m_pModSettings = ModSettings_Create();
+	m_pModSettings->setParent( this );
+	m_pModSettings->setVisible( false );
 	// Init command menus
 	m_iNumMenus = 0;
 	m_iCurrentTeamNumber = m_iUser1 = m_iUser2 = m_iUser3 = 0;
@@ -1904,6 +1908,10 @@ void TeamFortressViewport::ShowVGUIMenu( int iMenu )
 	case MENU_CLASS:
 		pNewMenu = ShowClassMenu();
 		break;
+	case MENU_MODSETTINGS:
+		m_pModSettings->Reset();
+		pNewMenu = m_pModSettings;
+		break;
 
 	default:
 		break;
@@ -2221,6 +2229,9 @@ int	TeamFortressViewport::KeyInput( int down, int keynum, const char *pszCurrent
 	if (m_pCurrentMenu && gEngfuncs.Con_IsVisible() == false)
 	{
 		int iMenuID = m_pCurrentMenu->GetMenuID();
+
+		if ( iMenuID == MENU_MODSETTINGS )
+			return ModSettings_KeyInput( down, keynum, pszCurrentBinding );
 
 		// Get number keys as Input for Team/Class menus
 		if (iMenuID == MENU_TEAM || iMenuID == MENU_CLASS)

@@ -44,10 +44,14 @@ cvar_t  allow_spectators = { "allow_spectators", "0.0", FCVAR_SERVER };		// 0 pr
 cvar_t  mp_chattime = {"mp_chattime","10", FCVAR_SERVER };
 
 // Modern movement, passed on to pm_shared through the physics info string
-cvar_t	mod_sprint = {"mod_sprint","1", FCVAR_SERVER | FCVAR_ARCHIVE };	// 0 = the speed key walks as in the original game
-cvar_t	mod_slide = {"mod_slide","1", FCVAR_SERVER | FCVAR_ARCHIVE };	// duck while sprinting
-cvar_t	mod_mantle = {"mod_mantle","1", FCVAR_SERVER | FCVAR_ARCHIVE };	// pull up on ledges, 0 = old maps cannot be bypassed that way
-cvar_t	mod_lean = {"mod_lean","1", FCVAR_SERVER | FCVAR_ARCHIVE };		// lean to the side, around corners
+static cvar_t	s_mod_sprint = {"mod_sprint","1", FCVAR_SERVER | FCVAR_ARCHIVE };	// 0 = the speed key walks as in the original game
+static cvar_t	s_mod_slide = {"mod_slide","1", FCVAR_SERVER | FCVAR_ARCHIVE };	// duck while sprinting
+static cvar_t	s_mod_mantle = {"mod_mantle","1", FCVAR_SERVER | FCVAR_ARCHIVE };	// pull up on ledges, 0 = old maps cannot be bypassed that way
+static cvar_t	s_mod_lean = {"mod_lean","1", FCVAR_SERVER | FCVAR_ARCHIVE };		// lean to the side, around corners
+cvar_t	*mod_sprint = &s_mod_sprint;
+cvar_t	*mod_slide = &s_mod_slide;
+cvar_t	*mod_mantle = &s_mod_mantle;
+cvar_t	*mod_lean = &s_mod_lean;
 
 // Engine Cvars
 cvar_t 	*g_psv_gravity = NULL;
@@ -461,6 +465,18 @@ cvar_t sv_pushable_fixed_tick_fudge = { "sv_pushable_fixed_tick_fudge", "15" };
 
 cvar_t sv_busters = { "sv_busters", "0" };
 
+// The client of the same game registers these variables earlier, because the config is loaded
+// before this DLL and saved values would be lost. Alone (dedicated server) they are ours.
+static cvar_t *RegisterMoveCvar( cvar_t *pOwn )
+{
+	cvar_t *pShared = CVAR_GET_POINTER( pOwn->name );
+	if ( pShared )
+		return pShared;
+
+	CVAR_REGISTER( pOwn );
+	return pOwn;
+}
+
 // Register your console variables here
 // This gets called one time when the game is initialied
 void GameDLLInit( void )
@@ -496,10 +512,10 @@ void GameDLLInit( void )
 
 	CVAR_REGISTER (&mp_chattime);
 
-	CVAR_REGISTER (&mod_sprint);
-	CVAR_REGISTER (&mod_slide);
-	CVAR_REGISTER (&mod_mantle);
-	CVAR_REGISTER (&mod_lean);
+	mod_sprint = RegisterMoveCvar( &s_mod_sprint );
+	mod_slide = RegisterMoveCvar( &s_mod_slide );
+	mod_mantle = RegisterMoveCvar( &s_mod_mantle );
+	mod_lean = RegisterMoveCvar( &s_mod_lean );
 
 	CVAR_REGISTER( &sv_busters );
 

@@ -1962,10 +1962,10 @@ static void SetMoveAbility( edict_t *pPlayer, const char *pszKey, bool fAllowed 
 void CBasePlayer::PreThink(void)
 {
 	// Checked every frame, so it also holds after loading and changelevels
-	SetMoveAbility( edict(), PHYSKEY_SPRINT, mod_sprint.value != 0 );
-	SetMoveAbility( edict(), PHYSKEY_SLIDE, mod_slide.value != 0 );
-	SetMoveAbility( edict(), PHYSKEY_MANTLE, mod_mantle.value != 0 && !( m_afPhysicsFlags & PFLAG_ONBARNACLE ) );
-	SetMoveAbility( edict(), PHYSKEY_LEAN, mod_lean.value != 0 );
+	SetMoveAbility( edict(), PHYSKEY_SPRINT, mod_sprint->value != 0 );
+	SetMoveAbility( edict(), PHYSKEY_SLIDE, mod_slide->value != 0 );
+	SetMoveAbility( edict(), PHYSKEY_MANTLE, mod_mantle->value != 0 && !( m_afPhysicsFlags & PFLAG_ONBARNACLE ) );
+	SetMoveAbility( edict(), PHYSKEY_LEAN, mod_lean->value != 0 );
 
 	int buttonsChanged = (m_afButtonLast ^ pev->button);	// These buttons have changed this frame
 	

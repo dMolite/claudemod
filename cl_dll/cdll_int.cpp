@@ -32,6 +32,7 @@ extern "C"
 
 #include <string.h>
 #include "hud_servers.h"
+#include "vgui_ModSettings.h"
 #include "vgui_int.h"
 #include "interface.h"
 
@@ -216,6 +217,7 @@ void CL_DLLEXPORT HUD_Init( void )
 	GunLight_Init();
 	WorldLight_Init();
 	ModernHud_Init();
+	ModSettings_Init();
 	Scheme_Init();
 }
 

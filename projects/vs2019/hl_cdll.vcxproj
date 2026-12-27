@@ -160,6 +160,7 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClCompile Include="..\..\cl_dll\vgui_ControlConfigPanel.cpp" />
     <ClCompile Include="..\..\cl_dll\vgui_CustomObjects.cpp" />
     <ClCompile Include="..\..\cl_dll\vgui_int.cpp" />
+    <ClCompile Include="..\..\cl_dll\vgui_ModSettings.cpp" />
     <ClCompile Include="..\..\cl_dll\vgui_MOTDWindow.cpp" />
     <ClCompile Include="..\..\cl_dll\vgui_SchemeManager.cpp" />
     <ClCompile Include="..\..\cl_dll\vgui_ScorePanel.cpp" />
@@ -240,6 +241,7 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
     <ClInclude Include="..\..\cl_dll\gun_light.h" />
     <ClInclude Include="..\..\cl_dll\hud_image.h" />
     <ClInclude Include="..\..\cl_dll\hud_modern.h" />
+    <ClInclude Include="..\..\cl_dll\vgui_ModSettings.h" />
     <ClInclude Include="..\..\cl_dll\laser_dot.h" />
     <ClInclude Include="..\..\cl_dll\wrect.h" />
     <ClInclude Include="..\..\common\parsemsg.h" />
@@ -273,9 +275,10 @@ call ..\..\filecopy.bat $(TargetDir)\$(TargetName).pdb ..\..\..\game\mod\cl_dlls
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
-  <!-- Copies only newer files, so shaders and sprites edited in the mod folder survive a build -->
+  <!-- Copies only newer files, so shaders, sprites and key lists edited in the mod folder survive a build -->
   <Target Name="CopyShaders" AfterTargets="Build">
     <Exec Command="xcopy /D /Y /I /Q &quot;..\..\cl_dll\gl_shaders\*.*&quot; &quot;..\..\..\game\mod\gl_shaders&quot;" />
     <Exec Command="xcopy /D /Y /I /Q &quot;..\..\cl_dll\sprites\*.spr&quot; &quot;..\..\..\game\mod\sprites&quot;" />
+    <Exec Command="xcopy /D /Y /I /Q &quot;..\..\cl_dll\gfx\shell\*.lst&quot; &quot;..\..\..\game\mod\gfx\shell&quot;" />
   </Target>
 </Project>

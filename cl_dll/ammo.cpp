@@ -29,6 +29,7 @@
 
 #include "ammohistory.h"
 #include "vgui_TeamFortressViewport.h"
+#include "vgui_ModSettings.h"
 
 WEAPON *gpActiveSel;	// NULL means off, 1 means just the menu bar, otherwise
 						// this points to the active weapon menu item
@@ -793,7 +794,7 @@ void CHudAmmo::UserCmd_Close(void)
 		gpActiveSel = NULL;
 		PlaySound("common/wpn_hudoff.wav", 1);
 	}
-	else
+	else if ( !ModSettings_Escape() )
 		EngineClientCmd("escape");
 }
 

@@ -41,6 +41,7 @@
 #define MENU_REPEATHELP 			8
 #define MENU_SPECHELP				9
 #endif
+#define MENU_MODSETTINGS			10	// vgui_ModSettings.cpp
 using namespace vgui;
 
 class Cursor;
@@ -639,6 +640,7 @@ public:
 	int						m_SpectatorCameraMenu;
 	int						m_PlayerMenu; // a list of current player
 	CClassMenuPanel	*m_pClassMenu;
+	CMenuPanel		*m_pModSettings;
 	ScorePanel		*m_pScoreBoard;
 	SpectatorPanel *		m_pSpectatorPanel;
 	char			m_szServerName[ MAX_SERVERNAME_LENGTH ];
