@@ -28,6 +28,13 @@ char PM_FindTextureType( char *name );
 #define PHYSKEY_SPRINT			"spr"
 #define PHYSKEY_SLIDE			"sld"
 #define PHYSKEY_MANTLE			"mnt"
+#define PHYSKEY_LEAN			"lea"
+
+// Leaning uses two button bits without any other meaning in this game
+#define IN_LEAN_LEFT			IN_ALT1
+#define IN_LEAN_RIGHT			IN_CANCEL
+
+#define PLAYER_LEAN_DISTANCE	20		// units, how far the eyes move sideways
 
 // Spectator Movement modes (stored in pev->iuser1, so the physics code can get at them)
 #define OBS_NONE				0

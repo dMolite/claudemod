@@ -13,7 +13,12 @@
 #include "cl_entity.h"
 #include "ref_params.h"
 #include "in_defs.h" // PITCH YAW ROLL
+#include "Exports.h"
+#include "pm_shared.h"
 #include "view_feel.h"
+
+// Leaning around corners
+#define LEAN_ROLL			8.0f	// degrees
 
 // Sway while looking around
 #define SWAY_AMOUNT			0.22f	// part of the turn the weapon lags behind
@@ -124,8 +129,31 @@ void ViewFeel_Kick( float flBack, float flUp )
 	s_KickSide.v += flUp * gEngfuncs.pfnRandomFloat( -0.3f, 0.3f ) * flImpulse;
 }
 
+// pm_shared has already moved the eyes sideways, tilt the view and the weapon to match
+static void ViewFeel_Lean( struct ref_params_s *pparams, struct cl_entity_s *view )
+{
+	vec3_t angles, forward, right, up;
+
+	if ( pparams->viewentity > pparams->maxclients )
+		return;
+
+	VectorClear( angles );
+	angles[YAW] = pparams->cl_viewangles[YAW];
+	AngleVectors( angles, forward, right, up );
+
+	const float flSide = pparams->viewheight[0] * right[0] + pparams->viewheight[1] * right[1];
+	const float flRoll = Clamped( flSide / PLAYER_LEAN_DISTANCE, -1.0f, 1.0f ) * LEAN_ROLL;
+
+	if ( !CL_IsThirdPerson() )
+		pparams->viewangles[ROLL] += flRoll;
+	view->angles[ROLL] += flRoll;
+}
+
 void ViewFeel_Apply( struct ref_params_s *pparams, struct cl_entity_s *view )
 {
+	if ( view )
+		ViewFeel_Lean( pparams, view );
+
 	if ( !view || !mod_sway || !mod_recoil )
 		return;
 

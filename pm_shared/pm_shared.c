@@ -146,6 +146,12 @@ typedef struct hull_s
 #define PLAYER_MANTLE_UP_SPEED	190
 #define PLAYER_MANTLE_FWD_SPEED	170
 
+// pmove->vuser3[0] is the lean, -PLAYER_LEAN_MAX (left) to PLAYER_LEAN_MAX (right).
+// clientdata_t sends whole numbers up to 511 there.
+#define PLAYER_LEAN_MAX			500
+#define PLAYER_LEAN_GAP			5		// distance of the eyes to walls
+#define PLAYER_LEAN_ROLL		15		// degrees the player model tilts
+
 // double to float warning
 #pragma warning(disable : 4244)
 // up / down
@@ -3692,6 +3698,86 @@ void PM_CreateStuckTable( void )
 
 
 /*
+=============
+PM_UpdateLean
+
+Moves the eyes sideways, view and shots both start there. Runs after the movement, so the
+wall check uses the final position.
+=============
+*/
+void PM_UpdateLean( void )
+{
+	pmtrace_t trace;
+	vec3_t start, end, right;
+	float target, room, speed, step, yaw;
+	int savehull;
+
+	if ( pmove->spectator || pmove->iuser1 > 0 )
+		return;
+
+	target = 0;
+	speed = sqrt( pmove->velocity[0] * pmove->velocity[0] + pmove->velocity[1] * pmove->velocity[1] );
+
+	if ( !pmove->dead && pmove->movetype == MOVETYPE_WALK && pmove->waterlevel < 2 &&
+		 !( pmove->flags & ( FL_FROZEN | FL_ONTRAIN ) ) &&
+		 !PM_IsSliding() && !PM_IsMantling() &&
+		 speed < PLAYER_SLIDE_MIN_START &&
+		 atoi( pmove->PM_Info_ValueForKey( pmove->physinfo, PHYSKEY_LEAN ) ) == 1 )
+	{
+		if ( pmove->cmd.buttons & IN_LEAN_LEFT )
+			target -= PLAYER_LEAN_MAX;
+		if ( pmove->cmd.buttons & IN_LEAN_RIGHT )
+			target += PLAYER_LEAN_MAX;
+	}
+
+	pmove->view_ofs[0] = 0;
+	pmove->view_ofs[1] = 0;
+
+	if ( target == 0 && pmove->vuser3[0] == 0 )
+		return;
+
+	// Fast at first, softer towards the end
+	step = pmove->cmd.msec * ( 1 + fabs( target - pmove->vuser3[0] ) * 5 / PLAYER_LEAN_MAX );
+
+	if ( pmove->vuser3[0] < target )
+		pmove->vuser3[0] = min( pmove->vuser3[0] + step, target );
+	else
+		pmove->vuser3[0] = max( pmove->vuser3[0] - step, target );
+
+	if ( pmove->vuser3[0] == 0 )
+		return;
+
+	yaw = pmove->angles[YAW] * ( M_PI * 2 / 360 );
+	right[0] = sin( yaw );
+	right[1] = -cos( yaw );
+	right[2] = 0;
+
+	if ( pmove->vuser3[0] < 0 )
+		VectorScale( right, -1, right );
+
+	// Do not look or shoot through walls
+	VectorCopy( pmove->origin, start );
+	start[2] += pmove->view_ofs[2];
+	VectorMA( start, PLAYER_LEAN_DISTANCE + PLAYER_LEAN_GAP, right, end );
+
+	savehull = pmove->usehull;
+	pmove->usehull = 2;
+	trace = pmove->PM_PlayerTrace( start, end, PM_NORMAL, -1 );
+	pmove->usehull = savehull;
+
+	room = trace.startsolid ? 0 : trace.fraction * ( PLAYER_LEAN_DISTANCE + PLAYER_LEAN_GAP ) - PLAYER_LEAN_GAP;
+	room = max( room, 0.0f ) * PLAYER_LEAN_MAX / PLAYER_LEAN_DISTANCE;
+	pmove->vuser3[0] = clamp( pmove->vuser3[0], -room, room );
+
+	VectorScale( right, fabs( pmove->vuser3[0] ) * PLAYER_LEAN_DISTANCE / PLAYER_LEAN_MAX, right );
+	pmove->view_ofs[0] = right[0];
+	pmove->view_ofs[1] = right[1];
+
+	// Tilts the player model with its hitboxes
+	pmove->angles[ROLL] += pmove->vuser3[0] * PLAYER_LEAN_ROLL / PLAYER_LEAN_MAX;
+}
+
+/*
 This modume implements the shared player physics code between any particular game and 
 the engine.  The same PM_Move routine is built into the game .dll and the client .dll and is
 invoked by each side as appropriate.  There should be no distinction, internally, between server
@@ -3705,6 +3791,7 @@ void PM_Move ( struct playermove_s *ppmove, int server )
 	pmove = ppmove;
 	
 	PM_PlayerMove( ( server != 0 ) ? true : false );
+	PM_UpdateLean();
 
 	if ( pmove->onground != -1 )
 	{

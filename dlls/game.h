@@ -41,6 +41,7 @@ extern cvar_t	allowmonsters;
 extern cvar_t	mod_sprint;
 extern cvar_t	mod_slide;
 extern cvar_t	mod_mantle;
+extern cvar_t	mod_lean;
 
 // Engine Cvars
 extern cvar_t	*g_psv_gravity;

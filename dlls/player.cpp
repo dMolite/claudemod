@@ -1395,7 +1395,7 @@ void CBasePlayer::PlayerDeathThink(void)
 	pev->effects |= EF_NOINTERP;
 	pev->framerate = 0.0;
 
-	BOOL fAnyButtonDown = (pev->button & ~( IN_SCORE | IN_RUN ) );
+	BOOL fAnyButtonDown = (pev->button & ~( IN_SCORE | IN_RUN | IN_LEAN_LEFT | IN_LEAN_RIGHT ) );
 	
 	// wait for all buttons released
 	if (pev->deadflag == DEAD_DEAD)
@@ -1965,6 +1965,7 @@ void CBasePlayer::PreThink(void)
 	SetMoveAbility( edict(), PHYSKEY_SPRINT, mod_sprint.value != 0 );
 	SetMoveAbility( edict(), PHYSKEY_SLIDE, mod_slide.value != 0 );
 	SetMoveAbility( edict(), PHYSKEY_MANTLE, mod_mantle.value != 0 && !( m_afPhysicsFlags & PFLAG_ONBARNACLE ) );
+	SetMoveAbility( edict(), PHYSKEY_LEAN, mod_lean.value != 0 );
 
 	int buttonsChanged = (m_afButtonLast ^ pev->button);	// These buttons have changed this frame
 	
@@ -3032,6 +3033,7 @@ void CBasePlayer::Spawn( void )
 	pev->friction		= 1.0;
 	pev->gravity		= 1.0;
 	pev->fuser1			= 0;	// slide and mantle timer of pm_shared
+	pev->vuser3.x		= 0;	// lean of pm_shared
 	m_bitsHUDDamage		= -1;
 	m_bitsDamageType	= 0;
 	m_afPhysicsFlags	= 0;

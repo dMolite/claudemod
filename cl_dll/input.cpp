@@ -101,6 +101,9 @@ kbutton_t	in_moveright;
 kbutton_t	in_strafe;
 kbutton_t	in_speed;
 kbutton_t	in_walk;
+kbutton_t	in_lean;			// strafe keys lean while held
+kbutton_t	in_leanleft;
+kbutton_t	in_leanright;
 static int	s_fWalkToggle;		// switched by "togglewalk"
 kbutton_t	in_use;
 kbutton_t	in_jump;
@@ -449,6 +452,12 @@ void IN_SpeedUp(void) {KeyUp(&in_speed);}
 void IN_WalkDown(void) {KeyDown(&in_walk);}
 void IN_WalkUp(void) {KeyUp(&in_walk);}
 void IN_ToggleWalk(void) {s_fWalkToggle = !s_fWalkToggle;}
+void IN_LeanDown(void) {KeyDown(&in_lean);}
+void IN_LeanUp(void) {KeyUp(&in_lean);}
+void IN_LeanLeftDown(void) {KeyDown(&in_leanleft);}
+void IN_LeanLeftUp(void) {KeyUp(&in_leanleft);}
+void IN_LeanRightDown(void) {KeyDown(&in_leanright);}
+void IN_LeanRightUp(void) {KeyUp(&in_leanright);}
 void IN_StrafeDown(void) {KeyDown(&in_strafe);}
 void IN_StrafeUp(void) {KeyUp(&in_strafe);}
 
@@ -602,6 +611,22 @@ float CL_KeyState (kbutton_t *key)
 
 /*
 ================
+CL_StrafeKeysLean
+================
+*/
+int CL_StrafeKeysLean( void )
+{
+	const char *pszValue;
+
+	if ( !( in_lean.state & 1 ) )
+		return 0;
+
+	pszValue = gEngfuncs.PhysInfo_ValueForKey( PHYSKEY_LEAN );
+	return pszValue && pszValue[ 0 ] == '1';
+}
+
+/*
+================
 CL_SpeedKeySprints
 
 The server decides whether the speed key sprints or walks as in the original game
@@ -718,8 +743,11 @@ void CL_DLLEXPORT CL_CreateMove ( float frametime, struct usercmd_s *cmd, int ac
 			cmd->sidemove -= cl_sidespeed->value * CL_KeyState (&in_left);
 		}
 
-		cmd->sidemove += cl_sidespeed->value * CL_KeyState (&in_moveright);
-		cmd->sidemove -= cl_sidespeed->value * CL_KeyState (&in_moveleft);
+		if ( !CL_StrafeKeysLean() )
+		{
+			cmd->sidemove += cl_sidespeed->value * CL_KeyState (&in_moveright);
+			cmd->sidemove -= cl_sidespeed->value * CL_KeyState (&in_moveleft);
+		}
 
 		cmd->upmove += cl_upspeed->value * CL_KeyState (&in_up);
 		cmd->upmove -= cl_upspeed->value * CL_KeyState (&in_down);
@@ -855,11 +883,6 @@ int CL_ButtonBits( int bResetState )
 		bits |= IN_USE;
 	}
 
-	if (in_cancel)
-	{
-		bits |= IN_CANCEL;
-	}
-
 	if ( in_left.state & 3 )
 	{
 		bits |= IN_LEFT;
@@ -890,9 +913,14 @@ int CL_ButtonBits( int bResetState )
 		bits |= IN_RELOAD;
 	}
 
-	if (in_alt1.state & 3)
+	if ( ( in_leanleft.state & 1 ) || ( ( in_moveleft.state & 1 ) && CL_StrafeKeysLean() ) )
 	{
-		bits |= IN_ALT1;
+		bits |= IN_LEAN_LEFT;
+	}
+
+	if ( ( in_leanright.state & 1 ) || ( ( in_moveright.state & 1 ) && CL_StrafeKeysLean() ) )
+	{
+		bits |= IN_LEAN_RIGHT;
 	}
 
 	if ( ( in_speed.state & 1 ) && CL_SpeedKeySprints() )
@@ -992,6 +1020,12 @@ void InitInput (void)
 	gEngfuncs.pfnAddCommand ("+walk", IN_WalkDown);
 	gEngfuncs.pfnAddCommand ("-walk", IN_WalkUp);
 	gEngfuncs.pfnAddCommand ("togglewalk", IN_ToggleWalk);
+	gEngfuncs.pfnAddCommand ("+lean", IN_LeanDown);
+	gEngfuncs.pfnAddCommand ("-lean", IN_LeanUp);
+	gEngfuncs.pfnAddCommand ("+leanleft", IN_LeanLeftDown);
+	gEngfuncs.pfnAddCommand ("-leanleft", IN_LeanLeftUp);
+	gEngfuncs.pfnAddCommand ("+leanright", IN_LeanRightDown);
+	gEngfuncs.pfnAddCommand ("-leanright", IN_LeanRightUp);
 	gEngfuncs.pfnAddCommand ("+attack", IN_AttackDown);
 	gEngfuncs.pfnAddCommand ("-attack", IN_AttackUp);
 	gEngfuncs.pfnAddCommand ("+attack2", IN_Attack2Down);

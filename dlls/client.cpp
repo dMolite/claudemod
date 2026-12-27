@@ -1708,6 +1708,7 @@ void UpdateClientData ( const edict_t *ent, int sendweapons, struct clientdata_s
 	cd->flTimeStepSound = pev->flTimeStepSound;
 	cd->flDuckTime		= pev->flDuckTime;
 	cd->fuser1			= pev->fuser1;		// slide and mantle timer of pm_shared
+	cd->vuser3.x		= pev->vuser3.x;	// lean of pm_shared
 	cd->flSwimTime		= pev->flSwimTime;
 	cd->waterjumptime	= pev->teleport_time;
 

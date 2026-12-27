@@ -209,6 +209,10 @@ void CL_DLLEXPORT HUD_TxferPredictionData ( struct entity_state_s *ps, const str
 	// Duck prevention
 	pcd->iuser3 = ppcd->iuser3;
 
+	// Leaning, delta.lst sends only the height of the eyes
+	pcd->view_ofs[0] = ppcd->view_ofs[0];
+	pcd->view_ofs[1] = ppcd->view_ofs[1];
+
 	if ( gEngfuncs.IsSpectateOnly() )
 	{
 		// in specator mode we tell the engine who we want to spectate and how
