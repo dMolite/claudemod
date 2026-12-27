@@ -315,6 +315,9 @@
     <ClCompile Include="..\..\cl_dll\gun_smoke.cpp">
       <Filter>Source Files\cl_dll</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\cl_dll\blood_fx.cpp">
+      <Filter>Source Files\cl_dll</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\cl_dll\muzzle_fx.cpp">
       <Filter>Source Files\cl_dll</Filter>
     </ClCompile>
@@ -489,6 +492,9 @@
       <Filter>Header Files\cl_dll</Filter>
     </ClInclude>
     <ClInclude Include="..\..\cl_dll\gun_smoke.h">
+      <Filter>Header Files\cl_dll</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\cl_dll\blood_fx.h">
       <Filter>Header Files\cl_dll</Filter>
     </ClInclude>
     <ClInclude Include="..\..\cl_dll\muzzle_fx.h">

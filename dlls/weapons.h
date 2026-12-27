@@ -402,7 +402,7 @@ extern BOOL SendImpact( TraceResult *pTrace, int iBulletType, int decalNumber );
 extern void SendExplosion( const Vector &vecOrigin, int msg_dest, int iSprite, int iScale, int iFramerate, int iFlags, TraceResult *pTrace = NULL, const float *pSendFrom = NULL );
 extern void SendSmoke( const Vector &vecOrigin, int msg_dest, int iSprite, int iScale, int iFramerate, const float *pSendFrom = NULL );
 extern void SendSmokeTrail( CBaseEntity *pRocket );
-extern void SpawnBlood(Vector vecSpot, int bloodColor, float flDamage);
+extern void SpawnBlood(Vector vecSpot, int bloodColor, float flDamage, const Vector &vecDir = g_vecZero); // vecDir: of the shot, 0 = unknown
 extern int DamageDecal( CBaseEntity *pEntity, int bitsDamageType );
 extern void RadiusDamage( Vector vecSrc, entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, float flRadius, int iClassIgnore, int bitsDamageType );
 

@@ -513,7 +513,7 @@ void CBreakable::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vec
 			break;
 			
 			case matUnbreakableGlass:
-				UTIL_Ricochet( ptr->vecEndPos, RANDOM_FLOAT(0.5,1.5) );
+				UTIL_Ricochet( ptr->vecEndPos, RANDOM_FLOAT(0.5,1.5), vecDir );
 			break;
 		}
 	}

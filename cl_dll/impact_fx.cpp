@@ -26,7 +26,6 @@
 #define IMPACT_MINTHIN		0.25f
 #define IMPACT_NEAR			700.0f	// full amount up to here
 #define IMPACT_FAR			3500.0f	// nothing to see behind this
-#define IMPACT_BEHIND		300.0f	// not drawn behind the player from here on
 #define IMPACT_MINLIGHT		0.25f	// dust and chips never get darker than this
 
 // The first line is used for everything not listed
@@ -45,8 +44,6 @@ static const impact_t s_Impacts[] =
 	{ CHAR_TEX_VENT,      1, 10, 130, { 140, 140, 140 },     0, 0, 0.0f, { 0, 0, 0 },             6, { 255, 205, 130 } },
 	{ CHAR_TEX_COMPUTER,  2, 12, 200, { 80, 80, 85 },        3, 0, 0.9f, { 60, 62, 66 },          8, { 150, 200, 255 } },
 };
-
-extern vec3_t v_origin, v_angles; // last view
 
 struct queued_impact_t
 {
@@ -103,6 +100,37 @@ const impact_t *ImpactFX_Material( char chTexture )
 			return &s_Impacts[i];
 	}
 	return &s_Impacts[0];
+}
+
+void ImpactFX_Sparks( const Vector &org, const Vector &n, int iSparks, const byte *pColor, float flSize )
+{
+	if ( !s_pSpark || !s_pGlow )
+		return;
+
+	for ( int i = 0; i < iSparks; i++ )
+	{
+		CModParticle *p = NewParticle( s_pSpark, org, ModParticle_Scatter( n, 1.0f ) * Rnd( 90, 330 ), Rnd( 0.7f, 1.2f ), 0.4f, 255, Rnd( 0.15f, 0.5f ), 0.4f );
+		if ( !p )
+			return;
+
+		p->m_vColor = Vector( pColor[0], pColor[1], pColor[2] );
+		p->m_iRendermode = kRenderTransAdd;
+		p->m_flGravity = 0.6f;
+		p->m_flDrag = 1.5f;
+		p->m_flStreak = 0.03f;
+		p->SetRenderFlag( RENDER_FACEPLAYER );
+	}
+
+	if ( iSparks > 0 )
+	{
+		CModParticle *p = NewParticle( s_pGlow, org, Vector( 0, 0, 0 ), 9.0f * flSize, 5.0f * flSize, 200, 0.08f, 0.0f );
+		if ( p )
+		{
+			p->m_vColor = Vector( pColor[0], pColor[1], pColor[2] );
+			p->m_iRendermode = kRenderTransAdd;
+			p->SetRenderFlag( RENDER_FACEPLAYER );
+		}
+	}
 }
 
 bool ImpactFX_Bullet( const float *pos, const float *normal, char chTexture, float flScale, float flThin )
@@ -175,31 +203,7 @@ bool ImpactFX_Bullet( const float *pos, const float *normal, char chTexture, flo
 		p->SetCollisionFlags( TRI_COLLIDEWORLD );
 	}
 
-	for ( int i = 0; i < iSparks; i++ )
-	{
-		CModParticle *p = NewParticle( s_pSpark, org, ModParticle_Scatter( n, 1.0f ) * Rnd( 90, 330 ), Rnd( 0.7f, 1.2f ), 0.4f, 255, Rnd( 0.15f, 0.5f ), 0.4f );
-		if ( !p )
-			return true;
-
-		p->m_vColor = Vector( pImpact->SparkColor[0], pImpact->SparkColor[1], pImpact->SparkColor[2] );
-		p->m_iRendermode = kRenderTransAdd;
-		p->m_flGravity = 0.6f;
-		p->m_flDrag = 1.5f;
-		p->m_flStreak = 0.03f;
-		p->SetRenderFlag( RENDER_FACEPLAYER );
-	}
-
-	if ( iSparks > 0 )
-	{
-		CModParticle *p = NewParticle( s_pGlow, org, Vector( 0, 0, 0 ), 9.0f * flSize, 5.0f * flSize, 200, 0.08f, 0.0f );
-		if ( p )
-		{
-			p->m_vColor = Vector( pImpact->SparkColor[0], pImpact->SparkColor[1], pImpact->SparkColor[2] );
-			p->m_iRendermode = kRenderTransAdd;
-			p->SetRenderFlag( RENDER_FACEPLAYER );
-		}
-	}
-
+	ImpactFX_Sparks( org, n, iSparks, pImpact->SparkColor, flSize );
 	return true;
 }
 
@@ -216,23 +220,6 @@ void ImpactFX_Queue( const float *pos, const float *normal, char chTexture, floa
 	q->bEngineEffect = bEngineEffect;
 }
 
-//-----------------------------------------------------------------------------
-// Part of the particles for a place, 0 = can't be seen anyway
-//-----------------------------------------------------------------------------
-static float ThinByView( const Vector &org, const Vector &forward )
-{
-	const Vector vecTo = org - v_origin;
-	const float flDist = vecTo.Length();
-	if ( flDist > IMPACT_BEHIND && DotProduct( vecTo, forward ) < 0.0f )
-		return 0.0f;
-
-	// Zoom brings things closer
-	const float flSeen = gHUD.m_iFOV > 0 ? flDist * gHUD.m_iFOV / 90.0f : flDist;
-	if ( flSeen > IMPACT_FAR )
-		return 0.0f;
-	return flSeen > IMPACT_NEAR ? IMPACT_NEAR / flSeen : 1.0f;
-}
-
 void ImpactFX_DrawQueue( void )
 {
 	if ( !s_iNumQueued )
@@ -246,9 +233,6 @@ void ImpactFX_DrawQueue( void )
 	if ( s_flBudget > IMPACT_BURST )
 		s_flBudget = IMPACT_BURST;
 
-	Vector forward, right, up;
-	gEngfuncs.pfnAngleVectors( v_angles, forward, right, up );
-
 	const bool bEnabled = mod_impacts && mod_impacts->value > 0.0f;
 
 	for ( int i = 0; i < s_iNumQueued; i++ )
@@ -256,7 +240,7 @@ void ImpactFX_DrawQueue( void )
 		queued_impact_t *q = &s_Queue[i];
 		if ( bEnabled )
 		{
-			float flThin = ThinByView( q->org, forward );
+			float flThin = ModParticle_ThinByView( q->org, IMPACT_NEAR, IMPACT_FAR );
 			if ( flThin <= 0.0f )
 				continue;
 

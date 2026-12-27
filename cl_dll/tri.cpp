@@ -23,6 +23,7 @@
 #include "gl_core.h"
 #include "impact_fx.h"
 #include "explosion_fx.h"
+#include "blood_fx.h"
 #include "mod_particle.h"
 extern IParticleMan *g_pParticleMan;
 
@@ -65,6 +66,7 @@ void CL_DLLEXPORT HUD_DrawTransparentTriangles( void )
 
 	ImpactFX_DrawQueue();
 	ExplosionFX_DrawQueue();
+	BloodFX_DrawQueue();
 
 	if ( g_pParticleMan )
 	{

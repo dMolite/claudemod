@@ -90,6 +90,9 @@ float ModParticle_Random( float flMin, float flMax );
 // Random direction around the normal, 0 = straight, 1 = flat along the wall
 Vector ModParticle_Scatter( const Vector &normal, float flSpread );
 
+// Part of the particles for a place: 1 up to flNear, then fewer, 0 = can't be seen anyway
+float ModParticle_ThinByView( const Vector &org, float flNear, float flFar );
+
 // Light of the map at a place, 0 to 1 per color but never below flMin
 Vector ModParticle_Light( const Vector &org, float flMin );
 

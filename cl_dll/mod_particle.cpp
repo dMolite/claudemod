@@ -16,6 +16,7 @@
 
 #define TRAIL_INTERVAL	0.035f	// seconds between two puffs of a trail
 #define FOLLOW_VIEWMODEL	-1
+#define BEHIND_DISTANCE	300.0f	// effects behind the player are not drawn from here on
 #define VIEWMODEL_DEPTH	11.0f	// effects at the view model are drawn that close, the player keeps more distance to walls
 
 extern vec3_t v_origin, v_angles; // last view
@@ -207,7 +208,7 @@ void CModParticle::DrawStreak( void )
 		return;
 
 	const Vector v[4] = { m_vOrigin - vecSide, m_vOrigin + vecSide, m_vOrigin + vecTail + vecSide, m_vOrigin + vecTail - vecSide };
-	DrawQuad( v, kRenderTransAdd, m_vColor, m_flBrightness );
+	DrawQuad( v, m_iRendermode, m_vColor, m_flBrightness );
 }
 
 //-----------------------------------------------------------------------------
@@ -320,6 +321,24 @@ Vector ModParticle_Scatter( const Vector &normal, float flSpread )
 	if ( flOut < 0.1f )
 		dir = dir + normal * ( 0.1f - flOut );
 	return dir.Normalize();
+}
+
+float ModParticle_ThinByView( const Vector &org, float flNear, float flFar )
+{
+	const Vector vecAngles( v_angles[0], v_angles[1], v_angles[2] );
+	Vector forward, right, up;
+	gEngfuncs.pfnAngleVectors( vecAngles, forward, right, up );
+
+	const Vector vecTo = org - v_origin;
+	const float flDist = vecTo.Length();
+	if ( flDist > BEHIND_DISTANCE && DotProduct( vecTo, forward ) < 0.0f )
+		return 0.0f;
+
+	// Zoom brings things closer
+	const float flSeen = gHUD.m_iFOV > 0 ? flDist * gHUD.m_iFOV / 90.0f : flDist;
+	if ( flSeen > flFar )
+		return 0.0f;
+	return flSeen > flNear ? flNear / flSeen : 1.0f;
 }
 
 Vector ModParticle_Light( const Vector &org, float flMin )

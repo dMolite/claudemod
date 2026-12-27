@@ -794,7 +794,7 @@ void CHGrunt :: TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecD
 			flDamage -= 20;
 			if (flDamage <= 0)
 			{
-				UTIL_Ricochet( ptr->vecEndPos, 1.0 );
+				UTIL_Ricochet( ptr->vecEndPos, 1.0, vecDir );
 				flDamage = 0.01;
 			}
 		}

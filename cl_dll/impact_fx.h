@@ -42,6 +42,9 @@ const impact_t *ImpactFX_Material( char chTexture );
 // flThin: part of the particles to draw, their size stays
 bool ImpactFX_Bullet( const float *pos, const float *normal, char chTexture, float flScale, float flThin = 1.0f );
 
+// Sparks and a short glow, n: direction they fly to, flSize: size of the glow, 1 = pistol bullet
+void ImpactFX_Sparks( const Vector &org, const Vector &n, int iSparks, const byte *pColor, float flSize );
+
 // Remembers an impact from a server message until the next ImpactFX_DrawQueue. Far or very many
 // impacts get fewer particles. bEngineEffect: use the engine effect if ours can't be drawn
 void ImpactFX_Queue( const float *pos, const float *normal, char chTexture, float flScale, bool bEngineEffect );

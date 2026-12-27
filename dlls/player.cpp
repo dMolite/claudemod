@@ -164,6 +164,8 @@ int gmsgHealth = 0;
 int gmsgDamage = 0;
 int gmsgHitMark = 0;
 int gmsgImpact = 0;
+int gmsgBlood = 0;
+int gmsgArmorHit = 0;
 int gmsgExplosion = 0;
 int gmsgSmokePuff = 0;
 int gmsgSmokeTrail = 0;
@@ -214,6 +216,8 @@ void LinkUserMessages( void )
 	gmsgDamage = REG_USER_MSG( "Damage", 12 );
 	gmsgHitMark = REG_USER_MSG( "HitMark", 1 );
 	gmsgImpact = REG_USER_MSG( "Impact", 14 );
+	gmsgBlood = REG_USER_MSG( "Blood", 16 );
+	gmsgArmorHit = REG_USER_MSG( "ArmorHit", 10 );
 	gmsgExplosion = REG_USER_MSG( "Explosion", 16 );
 	gmsgSmokePuff = REG_USER_MSG( "SmokePuff", 11 );
 	gmsgSmokeTrail = REG_USER_MSG( "SmokeTrail", 2 );
@@ -436,7 +440,7 @@ void CBasePlayer :: TraceAttack( entvars_t *pevAttacker, float flDamage, Vector 
 			break;
 		}
 
-		SpawnBlood(ptr->vecEndPos, BloodColor(), flDamage);// a little surface blood.
+		SpawnBlood(ptr->vecEndPos, BloodColor(), flDamage, vecDir);// a little surface blood.
 		TraceBleed( flDamage, vecDir, ptr, bitsDamageType );
 		AddMultiDamage( pevAttacker, this, flDamage, bitsDamageType );
 	}

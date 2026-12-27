@@ -985,7 +985,7 @@ void CBaseTurret :: TraceAttack( entvars_t *pevAttacker, float flDamage, Vector 
 		// hit armor
 		if ( pev->dmgtime != gpGlobals->time || (RANDOM_LONG(0,10) < 1) )
 		{
-			UTIL_Ricochet( ptr->vecEndPos, RANDOM_FLOAT( 1, 2) );
+			UTIL_Ricochet( ptr->vecEndPos, RANDOM_FLOAT( 1, 2), vecDir );
 			pev->dmgtime = gpGlobals->time;
 		}
 

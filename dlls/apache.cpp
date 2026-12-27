@@ -894,7 +894,7 @@ void CApache::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir
 	{
 		// do half damage in the body
 		// AddMultiDamage( pevAttacker, this, flDamage / 2.0, bitsDamageType );
-		UTIL_Ricochet( ptr->vecEndPos, 2.0 );
+		UTIL_Ricochet( ptr->vecEndPos, 2.0, vecDir );
 	}
 }
 

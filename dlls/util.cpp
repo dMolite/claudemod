@@ -1118,6 +1118,9 @@ int UTIL_IsMasterTriggered(string_t sMaster, CBaseEntity *pActivator)
 	return 1;
 }
 
+extern int gmsgBlood;
+extern int gmsgArmorHit;
+
 BOOL UTIL_ShouldShowBlood( int color )
 {
 	if ( color != DONT_BLEED )
@@ -1163,6 +1166,15 @@ void UTIL_BloodStream( const Vector &origin, const Vector &direction, int color,
 	MESSAGE_END();
 }				
 
+// A direction as three chars, 127 = 1. Any length, 0 stays 0.
+static void WriteDirection( const Vector &direction )
+{
+	const Vector dir = direction.Length() > 0 ? direction.Normalize() : g_vecZero; // Normalize makes 0 point up
+	WRITE_CHAR( (int)(dir.x * 127) );
+	WRITE_CHAR( (int)(dir.y * 127) );
+	WRITE_CHAR( (int)(dir.z * 127) );
+}
+
 void UTIL_BloodDrips( const Vector &origin, const Vector &direction, int color, int amount )
 {
 	if ( !UTIL_ShouldShowBlood( color ) )
@@ -1183,15 +1195,18 @@ void UTIL_BloodDrips( const Vector &origin, const Vector &direction, int color, 
 	if ( amount > 255 )
 		amount = 255;
 
-	MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, origin );
-		WRITE_BYTE( TE_BLOODSPRITE );
+	// Carries everything of TE_BLOODSPRITE, a client without the new effects (mod_blood) draws the old one from it.
+	// 16 bytes, read by MsgFunc_Blood in cl_dll/blood_fx.cpp
+	MESSAGE_BEGIN( MSG_PVS, gmsgBlood, origin );
 		WRITE_COORD( origin.x);								// pos
 		WRITE_COORD( origin.y);
 		WRITE_COORD( origin.z);
+		WriteDirection( direction );
 		WRITE_SHORT( g_sModelIndexBloodSpray );				// initial sprite model
 		WRITE_SHORT( g_sModelIndexBloodDrop );				// droplet sprite models
 		WRITE_BYTE( color );								// color index into host_basepal
 		WRITE_BYTE( min( max( 3, amount / 10 ), 16 ) );		// size
+		WRITE_BYTE( amount );
 	MESSAGE_END();
 }				
 
@@ -1350,13 +1365,14 @@ void UTIL_Sparks( const Vector &position )
 }
 
 
-void UTIL_Ricochet( const Vector &position, float scale )
+// Instead of TE_ARMOR_RICOCHET. 10 bytes, read by MsgFunc_ArmorHit in cl_dll/blood_fx.cpp
+void UTIL_Ricochet( const Vector &position, float scale, const Vector &direction )
 {
-	MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, position );
-		WRITE_BYTE( TE_ARMOR_RICOCHET );
+	MESSAGE_BEGIN( MSG_PVS, gmsgArmorHit, position );
 		WRITE_COORD( position.x );
 		WRITE_COORD( position.y );
 		WRITE_COORD( position.z );
+		WriteDirection( direction );
 		WRITE_BYTE( (int)(scale*10) );
 	MESSAGE_END();
 }

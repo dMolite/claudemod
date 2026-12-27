@@ -12,6 +12,8 @@ mod_smoke.spr  billowing smoke, 4 shapes         (index alpha, coloured in code)
 mod_bubble.spr air bubble under water            (additive)
 mod_muzzle.spr muzzle flame from behind: 4 stars, 4 balls (additive, flame colours)
 mod_muzzlejet.spr muzzle flame from the side, muzzle at the bottom, 4 shapes (additive, flame colours)
+mod_blood.spr  splash, 4 shapes                  (index alpha, coloured in code)
+mod_blooddrop.spr drop with a tail               (index alpha, coloured in code)
 """
 import math
 import os
@@ -274,6 +276,40 @@ def flame_palette():
     return out
 
 
+def splash(rng, size):
+    # ragged middle with thin strings and drops thrown outwards
+    lumps = billow(rng, size, 0.14)
+    strings = [(rng.uniform(0, 2 * math.pi), rng.uniform(0.45, 0.95), rng.uniform(0.03, 0.08)) for _ in range(13)]
+    drops = []
+    for _ in range(26):
+        a, r = rng.uniform(0, 2 * math.pi), rng.uniform(0.45, 0.9)
+        drops.append((math.cos(a) * r, math.sin(a) * r, rng.uniform(0.02, 0.055)))
+    out = []
+    for i in range(size * size):
+        x, y = (i % size + 0.5) / size * 2 - 1, (i // size + 0.5) / size * 2 - 1
+        r, n = math.hypot(x, y), lumps[i] - 0.5
+        v = 0.85 * smooth(0.52, 0.12, r - n * 0.5)
+        for a, length, width in strings:
+            along = (x * math.cos(a) + y * math.sin(a)) / length
+            if 0 < along < 1:
+                side = abs(-x * math.sin(a) + y * math.cos(a) + n * 0.09)
+                v = max(v, smooth(1.0, 0.3, side / (width * (1 - 0.7 * along))) * (1 - 0.45 * along))
+        for dx, dy, dr in drops:
+            v = max(v, 0.85 * smooth(1.3, 0.6, math.hypot(x - dx, y - dy) / dr))
+        out.append(v * smooth(1.0, 0.85, r))
+    return out
+
+
+def blood_drop(size):
+    out = []
+    for i in range(size * size):
+        x, y = (i % size + 0.5) / size * 2 - 1, (i // size + 0.5) / size
+        # round head at the top, the tail gets thin and fades
+        width = 0.75 * (math.sqrt(max(0.0, 1 - ((0.2 - y) / 0.2) ** 2)) if y < 0.2 else (1 - (y - 0.2) / 0.8) ** 1.2) + 0.001
+        out.append(smooth(1.0, 0.5, abs(x) / width) * (1 - 0.6 * y))
+    return out
+
+
 rng = random.Random(25)
 write_sprite("mod_dust.spr", 64, INDEXALPHA, [dust(rng, 64) for _ in range(4)])
 write_sprite("mod_chip.spr", 32, INDEXALPHA,
@@ -291,3 +327,7 @@ rng = random.Random(357)
 write_sprite("mod_muzzle.spr", 128, ADDITIVE,
              [muzzle(rng, 128, p) for p in (3, 4, 5, 4)] + [muzzle(rng, 128, 0) for _ in range(4)], flame_palette())
 write_sprite("mod_muzzlejet.spr", 128, ADDITIVE, [muzzle_jet(rng, 128) for _ in range(4)], flame_palette())
+
+rng = random.Random(247)
+write_sprite("mod_blood.spr", 128, INDEXALPHA, [splash(rng, 128) for _ in range(4)])
+write_sprite("mod_blooddrop.spr", 32, INDEXALPHA, [blood_drop(32)])

@@ -149,9 +149,9 @@ void AddMultiDamage( entvars_t *pevInflictor, CBaseEntity *pEntity, float flDama
 SpawnBlood
 ================
 */
-void SpawnBlood(Vector vecSpot, int bloodColor, float flDamage)
+void SpawnBlood(Vector vecSpot, int bloodColor, float flDamage, const Vector &vecDir)
 {
-	UTIL_BloodDrips( vecSpot, g_vecAttackDir, bloodColor, (int)flDamage );
+	UTIL_BloodDrips( vecSpot, vecDir, bloodColor, (int)flDamage );
 }
 
 

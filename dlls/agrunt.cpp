@@ -223,7 +223,7 @@ void CAGrunt :: TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecD
 		// hit armor
 		if ( pev->dmgtime != gpGlobals->time || (RANDOM_LONG(0,10) < 1) )
 		{
-			UTIL_Ricochet( ptr->vecEndPos, RANDOM_FLOAT( 1, 2) );
+			UTIL_Ricochet( ptr->vecEndPos, RANDOM_FLOAT( 1, 2), vecDir );
 			pev->dmgtime = gpGlobals->time;
 		}
 
@@ -255,7 +255,7 @@ void CAGrunt :: TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecD
 	}
 	else
 	{
-		SpawnBlood(ptr->vecEndPos, BloodColor(), flDamage);// a little surface blood.
+		SpawnBlood(ptr->vecEndPos, BloodColor(), flDamage, vecDir);// a little surface blood.
 		TraceBleed( flDamage, vecDir, ptr, bitsDamageType );
 	}
 
